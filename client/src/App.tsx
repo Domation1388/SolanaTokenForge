@@ -119,18 +119,55 @@ function SolanaTokenCreator() {
       await fetchTransactions();
       setCurrentStep(3);
 
-      // Simulate the token creation process
+      // Create actual token on Solana mainnet
       try {
-        const simulationResult = await apiClient.simulateTokenCreation(response.tokenCreation.id);
-        console.log('Token creation simulated:', simulationResult);
+        // Import Solana functionality (will be available after npm install)
+        const { createTokenOnMainnet } = await import('./lib/solana');
+        
+        console.log('Creating token on Solana mainnet...');
+        const tokenResult = await createTokenOnMainnet(config, wallet);
+        
+        if (tokenResult.success && tokenResult.mintAddress && tokenResult.signature) {
+          console.log('Token created successfully:', tokenResult);
+          
+          // Confirm creation on backend
+          await apiClient.confirmTokenCreation(response.tokenCreation.id, {
+            mintAddress: tokenResult.mintAddress,
+            signature: tokenResult.signature
+          });
+          
+          console.log('Token creation confirmed on backend');
 
-        // Fetch updated transactions
-        await fetchTransactions();
-        setCurrentStep(4);
+          // Fetch updated transactions
+          await fetchTransactions();
+          setCurrentStep(4);
 
-        // Create token addresses
-        const addresses: TokenAddress[] = [
-          {
+          // Create token addresses with real data
+          const addresses: TokenAddress[] = [
+            {
+              type: 'mint',
+              address: tokenResult.mintAddress,
+              label: 'Token Mint Address',
+              description: `Main address for your ${config.symbol} token - use this to import into Phantom wallet`,
+              symbol: config.symbol
+            }
+          ];
+          setTokenAddresses(addresses);
+          setCurrentStep(5);
+
+        } else {
+          throw new Error(tokenResult.error || 'Token creation failed');
+        }
+
+      } catch (error) {
+        console.error('Error during token creation:', error);
+        throw error;
+      }
+
+    } catch (error) {
+      console.error('Error creating token:', error);
+      // Handle error state
+      const errorTransaction: Transaction[] = [
             type: 'mint',
             address: simulationResult.mintAddress,
             label: 'Token Mint Address',

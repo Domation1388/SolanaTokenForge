@@ -98,17 +98,44 @@ class ApiClient {
     return response.json();
   }
 
-  async simulateTokenCreation(id: string): Promise<{ success: boolean; mintAddress: string; accountAddress: string }> {
-    const response = await fetch(`${this.baseUrl}/tokens/${id}/simulate`, {
+  async confirmTokenCreation(tokenId: string, confirmation: {
+    mintAddress: string;
+    signature: string;
+    accountAddress?: string;
+  }): Promise<{
+    success: boolean;
+    tokenCreation: any;
+    message: string;
+    importUrl: string;
+  }> {
+    const response = await fetch(`${this.baseUrl}/tokens/${tokenId}/confirm`, {
       method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(confirmation),
     });
+
+    if (!response.ok) {
+      throw new Error('Failed to confirm token creation');
+    }
+
+    return await response.json();
+  }
+
+  async getSolanaStatus(): Promise<{
+    connected: boolean;
+    network: string;
+    rpcEndpoint: string;
+    message: string;
+  }> {
+    const response = await fetch(`${this.baseUrl}/solana/status`);
     
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || `Simulation failed: ${response.statusText}`);
+      throw new Error('Failed to get Solana status');
     }
-    
-    return response.json();
+
+    return await response.json();
   }
 
   async updateTokenCreation(id: string, updates: Partial<TokenCreationResponse['tokenCreation']>): Promise<TokenCreationResponse['tokenCreation']> {
