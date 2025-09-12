@@ -32,35 +32,46 @@ export default function DeploymentEngine({
       setProgress(10);
       onDeploymentStart?.();
       
-      // todo: remove mock functionality - replace with real Solana deployment
-      console.log('Starting token deployment...');
-      
-      // Simulate deployment steps
+      console.log('Starting SOLX token deployment...');
       setProgress(30);
-      await new Promise(resolve => setTimeout(resolve, 2000));
+      
+      // Make API call to deploy token
+      const response = await fetch('/api/deploy-token', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          targetUsdAmount: targetUsdValue,
+          solPrice: tokensToMint / 1000 * (targetUsdValue / tokensToMint), // Calculate approximate SOL price
+          recipientAddress: "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq"
+        }),
+      });
+      
+      const result = await response.json();
+      
+      if (!result.success) {
+        throw new Error(result.error || 'Deployment failed');
+      }
       
       setProgress(60);
-      const mockDeploymentHash = 'dep_' + Math.random().toString(36).substr(2, 9);
-      setDeploymentHash(mockDeploymentHash);
-      console.log('Token deployed with hash:', mockDeploymentHash);
+      setDeploymentHash(result.deploymentHash);
+      console.log('Token deployed with hash:', result.deploymentHash);
       
       setStatus('transferring');
-      setProgress(75);
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      setProgress(80);
       
-      setProgress(90);
-      const mockTransferHash = 'tx_' + Math.random().toString(36).substr(2, 9);
-      setTransferHash(mockTransferHash);
-      console.log('Transfer completed with hash:', mockTransferHash);
+      setTransferHash(result.transferHash);
+      console.log('Transfer completed with hash:', result.transferHash);
       
       setProgress(100);
       setStatus('completed');
       
       onDeploymentComplete?.({
-        deploymentHash: mockDeploymentHash,
-        transferHash: mockTransferHash,
-        tokensDeployed: tokensToMint,
-        usdValue: targetUsdValue
+        deploymentHash: result.deploymentHash,
+        transferHash: result.transferHash,
+        tokensDeployed: result.tokensDeployed,
+        usdValue: result.usdValue
       });
       
     } catch (err) {

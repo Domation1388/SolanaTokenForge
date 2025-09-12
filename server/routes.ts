@@ -54,21 +54,60 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
-  // Token deployment endpoint (placeholder)
+  // Token deployment endpoint
   app.post('/api/deploy-token', async (req, res) => {
     try {
-      const { targetUsdAmount, recipientAddress } = req.body;
+      const { targetUsdAmount, solPrice, recipientAddress } = req.body;
       
-      // Placeholder response - will be implemented with Solana integration
-      res.json({
-        success: false,
-        message: 'Solana integration in progress',
+      if (!targetUsdAmount || !solPrice) {
+        return res.status(400).json({ error: 'Missing required parameters' });
+      }
+
+      console.log('🚀 Deployment request received:', { targetUsdAmount, solPrice, recipientAddress });
+      
+      // Import the deployment function dynamically to avoid module loading issues
+      const { deployAndTransferSOLX } = await import('./solana');
+      
+      // Deploy and transfer SOLX tokens
+      const result = await deployAndTransferSOLX(
         targetUsdAmount,
-        recipientAddress
-      });
+        solPrice,
+        recipientAddress || "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq"
+      );
+      
+      res.json(result);
     } catch (error) {
       console.error('Deployment error:', error);
-      res.status(500).json({ error: 'Deployment failed' });
+      res.status(500).json({ 
+        success: false,
+        error: error instanceof Error ? error.message : 'Deployment failed' 
+      });
+    }
+  });
+
+  // Transaction status endpoint
+  app.get('/api/transaction-status/:signature', async (req, res) => {
+    try {
+      const { signature } = req.params;
+      const { getTransactionStatus } = await import('./solana');
+      
+      const status = await getTransactionStatus(signature);
+      res.json(status);
+    } catch (error) {
+      console.error('Transaction status error:', error);
+      res.status(500).json({ error: 'Failed to get transaction status' });
+    }
+  });
+
+  // Connection status endpoint
+  app.get('/api/connection-status', async (req, res) => {
+    try {
+      const { getConnectionStatus } = await import('./solana');
+      const status = await getConnectionStatus();
+      res.json(status);
+    } catch (error) {
+      console.error('Connection status error:', error);
+      res.status(500).json({ error: 'Failed to get connection status' });
     }
   });
 

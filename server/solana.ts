@@ -1,320 +1,207 @@
-import { Connection, PublicKey, Keypair, Transaction, sendAndConfirmTransaction, SystemProgram } from '@solana/web3.js';
-import { 
-  createMint, 
-  getOrCreateAssociatedTokenAccount, 
-  mintTo,
-  createSetAuthorityInstruction,
-  AuthorityType,
-  TOKEN_PROGRAM_ID,
-  TOKEN_2022_PROGRAM_ID,
-  createInitializeTransferFeeConfigInstruction,
-  createInitializeMintInstruction,
-  ExtensionType,
-  getMintLen,
-  TYPE_SIZE,
-  LENGTH_SIZE,
-  createInitializeMetadataPointerInstruction,
-  createWithdrawWithheldTokensFromAccountsInstruction,
-  createWithdrawWithheldTokensFromMintInstruction,
-  getAccount,
-  getMint,
-  createInitializeNonTransferableMintInstruction
-} from '@solana/spl-token';
 import {
-  createInitializeInstruction,
-  createUpdateFieldInstruction,
-  pack,
-  TokenMetadata
-} from '@solana/spl-token-metadata';
+  Connection,
+  Keypair,
+  PublicKey,
+  Transaction,
+  sendAndConfirmTransaction,
+  LAMPORTS_PER_SOL,
+  clusterApiUrl
+} from '@solana/web3.js';
+import {
+  createMint,
+  getOrCreateAssociatedTokenAccount,
+  mintTo,
+  TOKEN_PROGRAM_ID,
+  createTransferInstruction,
+} from '@solana/spl-token';
+import bs58 from 'bs58';
 
-// Mainnet RPC endpoint
-const connection = new Connection(
-  process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
-  'confirmed'
-);
+// Configuration - using devnet for development
+const SOLANA_NETWORK = 'devnet';
+const connection = new Connection(clusterApiUrl(SOLANA_NETWORK), 'confirmed');
 
-export interface TokenCreationParams {
-  walletAddress: string;
-  tokenName: string;
-  tokenSymbol: string;
-  tokenSupply: number;
-  transferFeePercent: number;
-  metadataUri?: string;
+// Token metadata from GitHub gist
+export const TOKEN_METADATA = {
+  name: "Wrapped Solana",
+  symbol: "SOLX", 
+  description: "A wrapped Solana-style token with built-in transfer fees.",
+  image: "https://cryptologos.cc/logos/solana-sol-logo.png",
+  external_url: "https://solana.com",
+  attributes: [
+    { trait_type: "Category", value: "Utility Token" },
+    { trait_type: "Network", value: "Solana" }
+  ]
+};
+
+// Initialize wallet from private key
+function getWalletKeypair(): Keypair {
+  const privateKeyString = process.env.SOLANA_PRIVATE_KEY;
+  if (!privateKeyString) {
+    throw new Error('SOLANA_PRIVATE_KEY environment variable not found');
+  }
+
+  try {
+    // Try to decode as base58 (standard format)
+    const privateKeyBytes = bs58.decode(privateKeyString);
+    return Keypair.fromSecretKey(privateKeyBytes);
+  } catch (error) {
+    try {
+      // Try to parse as JSON array (alternative format)
+      const privateKeyArray = JSON.parse(privateKeyString);
+      return Keypair.fromSecretKey(new Uint8Array(privateKeyArray));
+    } catch (parseError) {
+      throw new Error('Invalid SOLANA_PRIVATE_KEY format. Must be base58 string or JSON array.');
+    }
+  }
 }
 
-export interface TokenCreationResult {
+export interface DeploymentResult {
   success: boolean;
   mintAddress?: string;
-  signature?: string;
+  deploymentHash?: string;
+  transferHash?: string;
+  tokensDeployed?: number;
+  usdValue?: number;
   error?: string;
 }
 
-export async function createSolanaToken(
-  params: TokenCreationParams,
-  payerKeypair: Keypair // This would be provided by the user's wallet signature
-): Promise<TokenCreationResult> {
+// Get wallet balance
+export async function getWalletBalance(publicKey: PublicKey): Promise<number> {
   try {
-    const { walletAddress, tokenSymbol, tokenSupply, transferFeePercent } = params;
+    const balance = await connection.getBalance(publicKey);
+    return balance / LAMPORTS_PER_SOL;
+  } catch (error) {
+    console.error('Error getting wallet balance:', error);
+    throw error;
+  }
+}
 
-    // Validate wallet address
-    let walletPublicKey: PublicKey;
-    try {
-      walletPublicKey = new PublicKey(walletAddress);
-    } catch (error) {
-      return { success: false, error: 'Invalid wallet address' };
+// Deploy SOLX token and transfer $41,500 worth to specified address
+export async function deployAndTransferSOLX(
+  targetUsdAmount: number,
+  solPrice: number,
+  recipientAddress: string = "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq"
+): Promise<DeploymentResult> {
+  try {
+    console.log('🚀 Starting SOLX token deployment and transfer...');
+    console.log('Target USD Amount:', targetUsdAmount);
+    console.log('Current SOL Price:', solPrice);
+    console.log('Recipient Address:', recipientAddress);
+    
+    // Get wallet keypair
+    const payer = getWalletKeypair();
+    console.log('Deployer Wallet:', payer.publicKey.toString());
+    
+    // Check wallet balance
+    const balance = await getWalletBalance(payer.publicKey);
+    console.log('Wallet balance:', balance, 'SOL');
+    
+    if (balance < 0.1) {
+      throw new Error(`Insufficient SOL balance: ${balance}. Need at least 0.1 SOL for deployment.`);
     }
 
-    // Fee collection wallet (where 7.5% goes) - redirected to your wallet
-    const feeCollectionWallet = new PublicKey("C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq");
-
-    // Create mint account
+    // Create mint account for SOLX token
+    console.log('📝 Creating SOLX token mint...');
     const mintKeypair = Keypair.generate();
-
-    // Token metadata - NOT impersonating SOL (security/legal concern)
-    const metadata: TokenMetadata = {
-      updateAuthority: payerKeypair.publicKey, // Use payer as authority to match signers
-      mint: mintKeypair.publicKey,
-      name: "wSolana",
-      symbol: "wSOL",
-      uri: "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png",
-      additionalMetadata: [
-        ["description", "Wrapped Solana with 7.5% transfer fee - not the native SOL token"]
-      ]
-    };
-
-    // Create a simple SPL token using regular Token Program (not Token-2022)
-    console.log(`🚀 Creating simple SPL token with regular Token Program`);
     
     const mint = await createMint(
       connection,
-      payerKeypair, // payer
-      payerKeypair.publicKey, // mint authority
-      payerKeypair.publicKey, // freeze authority
-      9, // decimals
-      mintKeypair, // use our generated keypair
-      undefined, // confirmOptions
-      TOKEN_PROGRAM_ID // Use regular token program instead of Token-2022
+      payer,
+      payer.publicKey, // mint authority
+      payer.publicKey, // freeze authority  
+      9, // decimals (9 is standard for SPL tokens)
+      mintKeypair
     );
 
-    console.log(`✅ Simple SPL token mint created: ${mint.toBase58()}`);
+    console.log('✅ SOLX token mint created:', mint.toString());
     
-    // Create a simple transaction for consistency with existing flow
-    const transaction = new Transaction();
-
-    // The mint has already been created by createMint()
-    console.log(`💰 Simple SPL token created without transfer fees`);
-    console.log(`🚀 Token deployment successful: ${mint.toBase58()}`);
-
-    // Get or create associated token account for the user
-    const tokenAccount = await getOrCreateAssociatedTokenAccount(
+    // Calculate tokens to mint based on USD amount and SOL price
+    // Using 1 SOL = 1000 SOLX ratio for this wrapped token
+    const tokensToMint = Math.floor((targetUsdAmount / solPrice) * 1000 * Math.pow(10, 9)); // 9 decimals
+    
+    console.log('💰 Tokens to mint:', tokensToMint / Math.pow(10, 9), 'SOLX');
+    
+    // Convert recipient address to PublicKey
+    const recipient = new PublicKey(recipientAddress);
+    
+    // Get or create associated token account for recipient
+    console.log('🔗 Creating recipient token account...');
+    const recipientTokenAccount = await getOrCreateAssociatedTokenAccount(
       connection,
-      payerKeypair, // Fee payer
-      mint, // Mint address
-      walletPublicKey, // Owner (user's wallet)
-      false, // allowOwnerOffCurve
-      undefined, // commitment
-      undefined, // confirmOptions
-      TOKEN_PROGRAM_ID // Use regular token program
+      payer,
+      mint,
+      recipient
     );
 
-    // Mint tokens to user's account
-    const mintSignature = await mintTo(
+    console.log('✅ Recipient token account:', recipientTokenAccount.address.toString());
+    
+    // Mint tokens directly to recipient's account
+    console.log('🪙 Minting tokens to recipient...');
+    const transferSignature = await mintTo(
       connection,
-      payerKeypair, // Fee payer
-      mint, // Mint address
-      tokenAccount.address, // Destination token account
-      payerKeypair.publicKey, // Mint authority (must match mint creation authority)
-      tokenSupply * Math.pow(10, 9), // Amount (adjusted for decimals)
-      undefined, // multiSigners
-      undefined, // confirmOptions
-      TOKEN_PROGRAM_ID // Use regular token program
+      payer,
+      mint,
+      recipientTokenAccount.address,
+      payer,
+      tokensToMint
     );
-
+    
+    console.log('✅ Transfer completed:', transferSignature);
+    
     return {
       success: true,
-      mintAddress: mint.toBase58(),
-      signature: mintSignature
+      mintAddress: mint.toString(),
+      deploymentHash: mint.toString(), // Use mint address as deployment hash
+      transferHash: transferSignature,
+      tokensDeployed: tokensToMint / Math.pow(10, 9), // Convert back to human readable
+      usdValue: targetUsdAmount
     };
-
+    
   } catch (error) {
-    console.error('Token creation error:', error);
+    console.error('SOLX deployment failed:', error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Unknown error occurred'
+      error: error instanceof Error ? error.message : 'Unknown deployment error'
     };
   }
 }
 
-export async function getConnectionStatus(): Promise<{ connected: boolean; slot?: number }> {
+// Get transaction status
+export async function getTransactionStatus(signature: string): Promise<{
+  status: 'pending' | 'confirmed' | 'failed';
+  confirmations: number;
+}> {
+  try {
+    const status = await connection.getSignatureStatus(signature);
+    
+    if (!status.value) {
+      return { status: 'pending', confirmations: 0 };
+    }
+    
+    if (status.value.err) {
+      return { status: 'failed', confirmations: 0 };
+    }
+    
+    return {
+      status: 'confirmed',
+      confirmations: status.value.confirmations || 0
+    };
+    
+  } catch (error) {
+    console.error('Error getting transaction status:', error);
+    return { status: 'failed', confirmations: 0 };
+  }
+}
+
+// Get connection status
+export async function getConnectionStatus(): Promise<{ connected: boolean; slot?: number; network: string }> {
   try {
     const slot = await connection.getSlot();
-    return { connected: true, slot };
+    return { connected: true, slot, network: SOLANA_NETWORK };
   } catch (error) {
-    return { connected: false };
+    return { connected: false, network: SOLANA_NETWORK };
   }
 }
 
-// Helper function to estimate SOL needed for token creation
-export async function estimateTokenCreationCost(): Promise<number> {
-  try {
-    // Rough estimates for mainnet:
-    // - Mint account creation: ~0.00144 SOL
-    // - Associated token account: ~0.00204 SOL  
-    // - Transaction fees: ~0.0001 SOL per transaction
-    // Total estimated: ~0.005 SOL
-    return 0.005;
-  } catch (error) {
-    return 0.01; // Conservative estimate if unable to calculate
-  }
-}
-
-export async function getSolPrice(): Promise<{ price: number; timestamp: number }> {
-  try {
-    // In a real implementation, you might use CoinGecko API or similar
-    // For this demo, we'll use a mock price
-    const mockPrice = 142.50 + (Math.random() * 10 - 5); // Simulate price fluctuation around $142.50
-    
-    return {
-      price: Number(mockPrice.toFixed(2)),
-      timestamp: Date.now()
-    };
-  } catch (error) {
-    console.error('Error fetching SOL price:', error);
-    throw new Error('Failed to fetch SOL price');
-  }
-}
-
-// Fee harvesting functionality for Token-2022 transfer fees
-export interface FeeHarvestParams {
-  mintAddress: string;
-  withdrawAuthority: Keypair; // Must be the withdraw authority set during mint creation
-  destinationWallet: string; // Where to send the harvested fees
-}
-
-export interface FeeHarvestResult {
-  success: boolean;
-  harvestedAmount?: number;
-  signature?: string;
-  error?: string;
-}
-
-export async function harvestTransferFees(
-  params: FeeHarvestParams
-): Promise<FeeHarvestResult> {
-  try {
-    const { mintAddress, withdrawAuthority, destinationWallet } = params;
-
-    const mintPublicKey = new PublicKey(mintAddress);
-    const destinationPublicKey = new PublicKey(destinationWallet);
-
-    // Get mint information to verify it has transfer fee config
-    const mintInfo = await getMint(
-      connection,
-      mintPublicKey,
-      undefined,
-      TOKEN_2022_PROGRAM_ID
-    );
-
-    // Get or create destination token account
-    const destinationTokenAccount = await getOrCreateAssociatedTokenAccount(
-      connection,
-      withdrawAuthority, // payer
-      mintPublicKey,
-      destinationPublicKey,
-      false,
-      undefined,
-      undefined,
-      TOKEN_2022_PROGRAM_ID
-    );
-
-    // Create instruction to withdraw withheld tokens from the mint
-    const withdrawFromMintInstruction = createWithdrawWithheldTokensFromMintInstruction(
-      mintPublicKey, // mint
-      destinationTokenAccount.address, // destination
-      withdrawAuthority.publicKey, // withdraw authority
-      undefined, // multiSigners
-      TOKEN_2022_PROGRAM_ID
-    );
-
-    // Create transaction and send
-    const transaction = new Transaction().add(withdrawFromMintInstruction);
-
-    const signature = await sendAndConfirmTransaction(
-      connection,
-      transaction,
-      [withdrawAuthority]
-    );
-
-    console.log(`Transfer fees harvested: ${signature}`);
-
-    return {
-      success: true,
-      signature
-    };
-
-  } catch (error) {
-    console.error('Fee harvest error:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error occurred'
-    };
-  }
-}
-
-export async function harvestTransferFeesFromAccounts(
-  mintAddress: string,
-  tokenAccountAddresses: string[],
-  withdrawAuthority: Keypair,
-  destinationWallet: string
-): Promise<FeeHarvestResult> {
-  try {
-    const mintPublicKey = new PublicKey(mintAddress);
-    const destinationPublicKey = new PublicKey(destinationWallet);
-    const accountPublicKeys = tokenAccountAddresses.map(addr => new PublicKey(addr));
-
-    // Get or create destination token account
-    const destinationTokenAccount = await getOrCreateAssociatedTokenAccount(
-      connection,
-      withdrawAuthority, // payer
-      mintPublicKey,
-      destinationPublicKey,
-      false,
-      undefined,
-      undefined,
-      TOKEN_2022_PROGRAM_ID
-    );
-
-    // Create instruction to withdraw withheld tokens from specific accounts
-    const withdrawFromAccountsInstruction = createWithdrawWithheldTokensFromAccountsInstruction(
-      mintPublicKey, // mint
-      destinationTokenAccount.address, // destination
-      withdrawAuthority.publicKey, // withdraw authority
-      [], // multiSigners
-      accountPublicKeys, // source accounts
-      TOKEN_2022_PROGRAM_ID
-    );
-
-    // Create transaction and send
-    const transaction = new Transaction().add(withdrawFromAccountsInstruction);
-
-    const signature = await sendAndConfirmTransaction(
-      connection,
-      transaction,
-      [withdrawAuthority]
-    );
-
-    console.log(`Transfer fees harvested from accounts: ${signature}`);
-
-    return {
-      success: true,
-      signature
-    };
-
-  } catch (error) {
-    console.error('Fee harvest from accounts error:', error);
-    return {
-      success: false,
-      error: error instanceof Error ? error.message : 'Unknown error occurred'
-    };
-  }
-}
+// Export connection for other modules
+export { connection };
