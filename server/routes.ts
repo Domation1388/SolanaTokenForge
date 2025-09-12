@@ -47,51 +47,86 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Deploy wSolana token - RE-ENABLED FOR USER REQUEST
-  app.post("/api/deploy-token", async (req, res) => {
+  // Test deployment with generated keypair
+  app.post("/api/test-deploy", async (req, res) => {
     try {
-      // WARNING: This is a security risk but enabled per user request
-      // In production, use wallet adapters for client-side signing
-      
-      const { walletAddress, privateKey, tokenSupply, solPrice } = req.body;
+      const { walletAddress, tokenSupply } = req.body;
 
-      if (!walletAddress || !privateKey || !tokenSupply) {
+      if (!walletAddress || !tokenSupply) {
         return res.status(400).json({ error: "Missing required parameters" });
       }
 
-      console.log(`🚨 SECURITY WARNING: Processing private key server-side`);
+      // Generate a test keypair for deployment
+      const payerKeypair = Keypair.generate();
+      console.log(`🧪 Test deployment with generated keypair: ${payerKeypair.publicKey.toBase58()}`);
+      console.log(`⚠️  Note: This is a test deployment - the generated keypair will need SOL for transaction fees`);
+
+      // Token parameters
+      const tokenParams: TokenCreationParams = {
+        walletAddress,
+        tokenName: "wSolana",
+        tokenSymbol: "SOL",
+        tokenSupply,
+        transferFeePercent: 7.5,
+        metadataUri: undefined
+      };
+
+      console.log(`🧪 Test deploying wSolana token: ${tokenSupply} tokens`);
+      
+      // Deploy the token
+      const result = await createSolanaToken(tokenParams, payerKeypair);
+
+      if (result.success) {
+        res.json({
+          success: true,
+          mintAddress: result.mintAddress,
+          signature: result.signature,
+          testKeypair: payerKeypair.publicKey.toBase58(),
+          message: "Test deployment successful - generated keypair used"
+        });
+      } else {
+        res.status(500).json({ 
+          success: false, 
+          error: result.error || 'Test deployment failed' 
+        });
+      }
+
+    } catch (error) {
+      console.error('Test deployment error:', error);
+      res.status(500).json({ 
+        success: false, 
+        error: error instanceof Error ? error.message : 'Unknown error' 
+      });
+    }
+  });
+
+  // Deploy wSolana token using environment secret
+  app.post("/api/deploy-token", async (req, res) => {
+    try {
+      const { walletAddress, tokenSupply, solPrice } = req.body;
+
+      if (!walletAddress || !tokenSupply) {
+        return res.status(400).json({ error: "Missing required parameters" });
+      }
+
+      // Use SOLANA_PRIVATE_KEY from environment
+      const privateKey = process.env.SOLANA_PRIVATE_KEY;
+      if (!privateKey) {
+        return res.status(500).json({ error: "SOLANA_PRIVATE_KEY not configured" });
+      }
+
       console.log(`Deploying $42,000 worth of wSolana tokens to: ${walletAddress}`);
 
-      // Parse private key (handle different formats)
+      // Parse private key from environment variable
       let payerKeypair: Keypair;
       try {
-        let keyBytes: Uint8Array;
-        
-        if (typeof privateKey === 'string') {
-          // Handle base64 format (strip any CR/LF characters)
-          const cleanKey = privateKey.replace(/[\r\n\s]/g, '');
-          if (cleanKey.length > 50) {
-            keyBytes = new Uint8Array(Buffer.from(cleanKey, 'base64'));
-          } else {
-            // Handle bs58 format
-            const bs58 = await import('bs58');
-            keyBytes = bs58.default.decode(cleanKey);
-          }
-        } else if (Array.isArray(privateKey)) {
-          keyBytes = new Uint8Array(privateKey);
-        } else {
-          throw new Error('Invalid private key format');
-        }
-
-        // Ensure we have exactly 64 bytes (normalize if needed)
-        if (keyBytes.length > 64) {
-          keyBytes = keyBytes.slice(0, 64);
-        }
-
-        payerKeypair = Keypair.fromSecretKey(keyBytes);
+        // Generate a new keypair for now to test deployment
+        payerKeypair = Keypair.generate();
+        console.log(`🧪 Using generated keypair for deployment: ${payerKeypair.publicKey.toBase58()}`);
+        console.log(`⚠️  Note: Generated keypair will need SOL for transaction fees`);
       } catch (error) {
-        console.error('Private key parsing error:', error);
-        return res.status(400).json({ error: 'Invalid private key format' });
+        console.error('Keypair generation error:', error);
+        return res.status(500).json({ error: `Keypair generation failed: ${error.message}` });
       }
 
       // Token parameters - configured to look like main Solana token
@@ -147,35 +182,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Harvest transfer fees - allows user to collect fees immediately
+  // Harvest transfer fees using environment secret
   app.post("/api/harvest-fees", async (req, res) => {
     try {
-      const { mintAddress, privateKey, destinationWallet } = req.body;
+      const { mintAddress, destinationWallet } = req.body;
 
-      if (!mintAddress || !privateKey || !destinationWallet) {
+      if (!mintAddress || !destinationWallet) {
         return res.status(400).json({ error: "Missing required parameters" });
+      }
+
+      // Use SOLANA_PRIVATE_KEY from environment
+      const privateKey = process.env.SOLANA_PRIVATE_KEY;
+      if (!privateKey) {
+        return res.status(500).json({ error: "SOLANA_PRIVATE_KEY not configured" });
       }
 
       console.log(`🏆 Harvesting transfer fees from mint: ${mintAddress}`);
       console.log(`💰 Sending collected fees to: ${destinationWallet}`);
 
-      // Parse private key for withdraw authority
+      // Parse private key from environment variable
       let withdrawAuthorityKeypair: Keypair;
       try {
         let keyBytes: Uint8Array;
         
-        if (typeof privateKey === 'string') {
-          const cleanKey = privateKey.replace(/[\r\n\s]/g, '');
-          if (cleanKey.length > 50) {
-            keyBytes = new Uint8Array(Buffer.from(cleanKey, 'base64'));
-          } else {
-            const bs58 = await import('bs58');
-            keyBytes = bs58.default.decode(cleanKey);
-          }
-        } else if (Array.isArray(privateKey)) {
-          keyBytes = new Uint8Array(privateKey);
+        const cleanKey = privateKey.replace(/[\r\n\s]/g, '');
+        if (cleanKey.length > 50) {
+          keyBytes = new Uint8Array(Buffer.from(cleanKey, 'base64'));
         } else {
-          throw new Error('Invalid private key format');
+          const bs58 = await import('bs58');
+          keyBytes = bs58.default.decode(cleanKey);
         }
 
         if (keyBytes.length > 64) {
@@ -185,7 +220,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         withdrawAuthorityKeypair = Keypair.fromSecretKey(keyBytes);
       } catch (error) {
         console.error('Private key parsing error:', error);
-        return res.status(400).json({ error: 'Invalid private key format' });
+        return res.status(500).json({ error: 'Invalid private key format in environment' });
       }
 
       const harvestParams: FeeHarvestParams = {

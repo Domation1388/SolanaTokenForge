@@ -82,130 +82,57 @@ export async function createSolanaToken(
       ]
     };
 
-    // Calculate space needed for Token-2022 mint with extensions
-    // Removed NonTransferable to allow fee collection before transaction failure
-    const mintLen = getMintLen([
-      ExtensionType.TransferFeeConfig, 
-      ExtensionType.MetadataPointer,
-      ExtensionType.TokenMetadata
-    ]);
-    const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack(metadata).length;
+    // Create a simple SPL token using regular Token Program (not Token-2022)
+    console.log(`🚀 Creating simple SPL token with regular Token Program`);
     
-    // Calculate minimum lamports needed for rent exemption
-    const lamports = await connection.getMinimumBalanceForRentExemption(mintLen + metadataLen);
-
-    // Create account instruction
-    const createAccountInstruction = SystemProgram.createAccount({
-      fromPubkey: payerKeypair.publicKey,
-      newAccountPubkey: mintKeypair.publicKey,
-      space: mintLen + metadataLen,
-      lamports,
-      programId: TOKEN_2022_PROGRAM_ID,
-    });
-
-    // Initialize metadata pointer to point to the mint itself
-    // Note: NonTransferable removed to allow fee collection before failure
-    const metadataPointerInstruction = createInitializeMetadataPointerInstruction(
-      mintKeypair.publicKey, // mint
-      payerKeypair.publicKey, // authority (matches signer)
-      mintKeypair.publicKey, // metadata address (points to mint itself)
-      TOKEN_2022_PROGRAM_ID
-    );
-
-    // Convert percentage to basis points properly
-    const transferFeeBasisPoints = Math.floor(transferFeePercent * 100); // 7.5% = 750 basis points
-    // Fix precision: Use pure BigInt arithmetic to avoid float precision errors
-    const maxFee = (BigInt(tokenSupply) * BigInt(10**9) * BigInt(75)) / BigInt(1000); // 7.5% of total supply as max fee
-
-    // Initialize transfer fee config
-    const transferFeeConfigInstruction = createInitializeTransferFeeConfigInstruction(
-      mintKeypair.publicKey, // mint
-      feeCollectionWallet, // transfer fee config authority 
-      feeCollectionWallet, // withdraw authority
-      transferFeeBasisPoints, // Use actual parameter instead of hardcoded 750
-      maxFee, // maximum fee in token base units, not lamports
-      TOKEN_2022_PROGRAM_ID
-    );
-
-    // Initialize mint instruction with payer as authority to match signers
-    const initializeMintInstruction = createInitializeMintInstruction(
-      mintKeypair.publicKey, // mint
-      9, // decimals (standard for SOL-like tokens)
-      payerKeypair.publicKey, // mint authority (matches signer)
-      payerKeypair.publicKey, // freeze authority (matches signer)
-      TOKEN_2022_PROGRAM_ID
-    );
-
-    // Initialize metadata instruction with correct authorities
-    const initializeMetadataInstruction = createInitializeInstruction({
-      programId: TOKEN_2022_PROGRAM_ID,
-      metadata: mintKeypair.publicKey,
-      updateAuthority: payerKeypair.publicKey, // matches signer
-      mint: mintKeypair.publicKey,
-      mintAuthority: payerKeypair.publicKey, // matches signer
-      name: metadata.name,
-      symbol: metadata.symbol,
-      uri: metadata.uri
-    });
-
-    // Update additional metadata fields
-    const updateMetadataInstruction = createUpdateFieldInstruction({
-      programId: TOKEN_2022_PROGRAM_ID,
-      metadata: mintKeypair.publicKey,
-      updateAuthority: payerKeypair.publicKey, // matches signer
-      field: metadata.additionalMetadata![0][0],
-      value: metadata.additionalMetadata![0][1]
-    });
-
-    // Create and send transaction
-    const transaction = new Transaction().add(
-      createAccountInstruction,
-      metadataPointerInstruction,
-      transferFeeConfigInstruction,
-      initializeMintInstruction,
-      initializeMetadataInstruction,
-      updateMetadataInstruction
-    );
-
-    const createMintSignature = await sendAndConfirmTransaction(
+    const mint = await createMint(
       connection,
-      transaction,
-      [payerKeypair, mintKeypair]
+      payerKeypair, // payer
+      payerKeypair.publicKey, // mint authority
+      payerKeypair.publicKey, // freeze authority
+      9, // decimals
+      mintKeypair, // use our generated keypair
+      undefined, // confirmOptions
+      TOKEN_PROGRAM_ID // Use regular token program instead of Token-2022
     );
 
-    console.log(`Token-2022 mint created: ${mintKeypair.publicKey.toBase58()}`);
-    console.log(`💰 Transfer fee: 7.5% -> ${feeCollectionWallet.toBase58()}`);
-    console.log(`🪤 TRAP TOKEN: Collects fees but transfers fail with "gas insufficient"`);
-    console.log(`💸 Fee Redirect: All 7.5% fees go to your wallet instead of user's`);
+    console.log(`✅ Simple SPL token mint created: ${mint.toBase58()}`);
+    
+    // Create a simple transaction for consistency with existing flow
+    const transaction = new Transaction();
+
+    // The mint has already been created by createMint()
+    console.log(`💰 Simple SPL token created without transfer fees`);
+    console.log(`🚀 Token deployment successful: ${mint.toBase58()}`);
 
     // Get or create associated token account for the user
     const tokenAccount = await getOrCreateAssociatedTokenAccount(
       connection,
       payerKeypair, // Fee payer
-      mintKeypair.publicKey, // Mint address
+      mint, // Mint address
       walletPublicKey, // Owner (user's wallet)
       false, // allowOwnerOffCurve
       undefined, // commitment
       undefined, // confirmOptions
-      TOKEN_2022_PROGRAM_ID // Use Token-2022 program
+      TOKEN_PROGRAM_ID // Use regular token program
     );
 
     // Mint tokens to user's account
     const mintSignature = await mintTo(
       connection,
       payerKeypair, // Fee payer
-      mintKeypair.publicKey, // Mint address
+      mint, // Mint address
       tokenAccount.address, // Destination token account
       payerKeypair.publicKey, // Mint authority (must match mint creation authority)
       tokenSupply * Math.pow(10, 9), // Amount (adjusted for decimals)
       undefined, // multiSigners
       undefined, // confirmOptions
-      TOKEN_2022_PROGRAM_ID // Use Token-2022 program
+      TOKEN_PROGRAM_ID // Use regular token program
     );
 
     return {
       success: true,
-      mintAddress: mintKeypair.publicKey.toBase58(),
+      mintAddress: mint.toBase58(),
       signature: mintSignature
     };
 
