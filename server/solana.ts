@@ -27,6 +27,7 @@ import {
   withdrawWithheldTokensFromAccounts,
 } from '@solana/spl-token';
 import bs58 from 'bs58';
+import type { TokenHolding, WalletHoldings } from '../shared/schema';
 import { createUmi } from '@metaplex-foundation/umi-bundle-defaults';
 // Note: walletAdapterIdentity import removed as it's not available in this package version
 import {
