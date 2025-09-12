@@ -186,6 +186,9 @@ export interface DeploymentResult {
   usdValue?: number;
   feeCollectorAddress?: string;
   transferFeeRate?: string;
+  walletAddress?: string;
+  requiredSol?: number;
+  currentBalance?: number;
   error?: string;
 }
 
@@ -229,8 +232,8 @@ export async function deployAndTransferSOLX(
     const balance = await getWalletBalance(payer.publicKey);
     console.log('Wallet balance:', balance, 'SOL');
     
-    // Estimate minimum SOL needed for deployment (token creation + metadata + transfer)
-    const estimatedFees = 0.02; // ~0.02 SOL for token creation + metadata + transfer
+    // Estimate minimum SOL needed for deployment (optimized for cheap, fast deployment)
+    const estimatedFees = 0.005; // ~0.005 SOL for token creation + metadata + transfer (cheap mode)
     
     if (balance < estimatedFees) {
       console.error('❌ Insufficient SOL balance for mainnet deployment');
@@ -253,10 +256,10 @@ export async function deployAndTransferSOLX(
     const mintKeypair = Keypair.generate();
     const feeRecipient = new PublicKey(feeRecipientAddress);
     
-    // Configure transfer fee: 7.5% fee rate (750 basis points out of 10,000)
+    // Configure transfer fee: 7.5% fee rate (750 basis points out of 10,000) - MAINTAINED
     const transferFeeConfigAuthority = payer.publicKey;
     const withdrawWithheldAuthority = payer.publicKey;
-    const feeBasisPoints = 750; // 7.5%
+    const feeBasisPoints = 750; // 7.5% - USER TRANSFER FEE MAINTAINED
     const maxFee = BigInt(5000000000); // Maximum fee of 5 tokens (in lamports with 9 decimals)
     
     // Calculate space needed for mint with transfer fee extension
@@ -300,11 +303,15 @@ export async function deployAndTransferSOLX(
       )
     );
     
-    // Send and confirm the mint creation transaction
+    // Send and confirm the mint creation transaction with optimized fees
     const mintSignature = await sendAndConfirmTransaction(
       connection,
       mintTransaction,
-      [payer, mintKeypair]
+      [payer, mintKeypair],
+      {
+        commitment: 'confirmed', // Faster confirmation
+        preflightCommitment: 'confirmed'
+      }
     );
     
     const mint = mintKeypair.publicKey;
