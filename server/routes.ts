@@ -278,17 +278,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Check Solana mainnet status
   app.get("/api/solana/status", async (req, res) => {
     try {
-      // This would check mainnet connection when Solana packages are installed
+      const { Connection } = await import('@solana/web3.js');
+      const connection = new Connection('https://api.mainnet-beta.solana.com', 'confirmed');
+      
+      const slot = await connection.getSlot();
+      const version = await connection.getVersion();
+      
       res.json({
         connected: true,
         network: 'mainnet-beta',
         rpcEndpoint: 'https://api.mainnet-beta.solana.com',
-        message: 'Ready for mainnet token creation'
+        slot: slot,
+        version: version,
+        message: 'Connected to Solana mainnet - Ready for real token creation'
       });
     } catch (error) {
       console.error('Error checking Solana status:', error);
       res.status(500).json({
-        error: 'Failed to check Solana status',
+        error: 'Failed to connect to Solana mainnet',
         connected: false
       });
     }

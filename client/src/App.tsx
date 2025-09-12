@@ -161,37 +161,8 @@ function SolanaTokenCreator() {
 
       } catch (error) {
         console.error('Error during token creation:', error);
-        throw error;
+        setCurrentStep(3); // Stay at creation step if token creation fails
       }
-
-    } catch (error) {
-      console.error('Error creating token:', error);
-      // Handle error state
-      const errorTransaction: Transaction[] = [
-            type: 'mint',
-            address: simulationResult.mintAddress,
-            label: 'Token Mint Address',
-            description: `Main address for your ${config.symbol} token - use this to import into Phantom wallet`,
-            symbol: config.symbol
-          },
-          {
-            type: 'account',
-            address: simulationResult.accountAddress,
-            label: 'Token Account',
-            description: 'Your personal token account holding the minted tokens',
-            balance: config.supply,
-            symbol: config.symbol
-          }
-        ];
-        setTokenAddresses(addresses);
-        setCurrentStep(5);
-
-      } catch (error) {
-        console.error('Error during token simulation:', error);
-        setCurrentStep(3); // Stay at creation step if simulation fails
-      }
-
-    } catch (error) {
       console.error('Error creating token:', error);
       // Handle error state
       const errorTransaction: Transaction = {

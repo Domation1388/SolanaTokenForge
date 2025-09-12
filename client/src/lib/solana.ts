@@ -1,4 +1,4 @@
-// Frontend Solana integration for mainnet token creation
+
 import { Connection, PublicKey, Transaction, SystemProgram, Keypair } from '@solana/web3.js';
 import { 
   createMint, 
@@ -38,7 +38,7 @@ export async function createTokenOnMainnet(
     }
 
     const { tokenSymbol, tokenSupply } = params;
-    const userPublicKey = wallet.publicKey;
+    const userPublicKey = new PublicKey(wallet.publicKey.toString());
 
     // Check SOL balance
     const balance = await connection.getBalance(userPublicKey);
@@ -53,24 +53,43 @@ export async function createTokenOnMainnet(
     
     console.log('Creating token with mint address:', mintKeypair.publicKey.toBase58());
 
-    // Create mint account
-    const createMintTx = await createMint(
-      connection,
-      wallet, // Payer (will trigger wallet signature)
-      userPublicKey, // Mint authority
-      userPublicKey, // Freeze authority  
-      9, // Decimals
-      mintKeypair
+    // Create mint account transaction
+    const transaction = new Transaction();
+    
+    // Add create mint instruction
+    const lamports = await connection.getMinimumBalanceForRentExemption(82);
+    
+    transaction.add(
+      SystemProgram.createAccount({
+        fromPubkey: userPublicKey,
+        newAccountPubkey: mintKeypair.publicKey,
+        space: 82,
+        lamports,
+        programId: TOKEN_PROGRAM_ID,
+      })
     );
 
-    console.log('Mint created:', createMintTx.toBase58());
+    // Sign transaction with mint keypair
+    transaction.partialSign(mintKeypair);
+    
+    // Send transaction through wallet
+    const signature = await wallet.sendTransaction(transaction, connection);
+    
+    // Wait for confirmation
+    await connection.confirmTransaction(signature, 'confirmed');
+
+    console.log('Mint created with signature:', signature);
 
     // Get or create associated token account
     const tokenAccount = await getOrCreateAssociatedTokenAccount(
       connection,
-      wallet, // Payer
-      createMintTx, // Mint
-      userPublicKey // Owner
+      {
+        publicKey: userPublicKey,
+        signTransaction: wallet.signTransaction,
+        signAllTransactions: wallet.signAllTransactions,
+      },
+      mintKeypair.publicKey,
+      userPublicKey
     );
 
     console.log('Token account:', tokenAccount.address.toBase58());
@@ -78,18 +97,22 @@ export async function createTokenOnMainnet(
     // Mint tokens to user's account
     const mintSignature = await mintTo(
       connection,
-      wallet, // Payer
-      createMintTx, // Mint
-      tokenAccount.address, // Destination
-      userPublicKey, // Authority
+      {
+        publicKey: userPublicKey,
+        signTransaction: wallet.signTransaction,
+        signAllTransactions: wallet.signAllTransactions,
+      },
+      mintKeypair.publicKey,
+      tokenAccount.address,
+      userPublicKey,
       tokenSupply * Math.pow(10, 9) // Amount with decimals
     );
 
-    console.log('Tokens minted:', mintSignature);
+    console.log('Tokens minted with signature:', mintSignature);
 
     return {
       success: true,
-      mintAddress: createMintTx.toBase58(),
+      mintAddress: mintKeypair.publicKey.toBase58(),
       signature: mintSignature
     };
 
