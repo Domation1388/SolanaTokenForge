@@ -362,7 +362,7 @@ export async function harvestTransferFeesFromAccounts(
       mintPublicKey, // mint
       destinationTokenAccount.address, // destination
       withdrawAuthority.publicKey, // withdraw authority
-      undefined, // multiSigners
+      [], // multiSigners
       accountPublicKeys, // source accounts
       TOKEN_2022_PROGRAM_ID
     );
