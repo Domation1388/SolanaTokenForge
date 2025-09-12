@@ -275,6 +275,100 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+
+  // Direct token deployment using server-side private key
+  app.post("/api/tokens/deploy", async (req, res) => {
+    try {
+      const { tokenName, tokenSymbol, tokenSupply } = req.body;
+      
+      // Validate required fields
+      if (!tokenName || !tokenSymbol || !tokenSupply) {
+        return res.status(400).json({
+          error: 'Missing required fields: tokenName, tokenSymbol, tokenSupply'
+        });
+      }
+
+      // Get private key from environment
+      const privateKeyString = process.env.SOLANA_PRIVATE_KEY;
+      if (!privateKeyString) {
+        return res.status(500).json({
+          error: 'Server configuration error: Private key not found'
+        });
+      }
+
+      const { Keypair } = await import('@solana/web3.js');
+      const { createSolanaToken } = await import('./solana');
+      
+      // Create keypair from private key
+      let payerKeypair: InstanceType<typeof Keypair>;
+      try {
+        // Handle different private key formats (JSON array, base64, bs58, or comma-separated)
+        let secretKey: Uint8Array;
+        
+        if (privateKeyString.startsWith('[') && privateKeyString.endsWith(']')) {
+          // JSON array format: [1,2,3,...]
+          secretKey = new Uint8Array(JSON.parse(privateKeyString));
+        } else if (privateKeyString.includes(',')) {
+          // Comma-separated format: 1,2,3,...
+          secretKey = new Uint8Array(privateKeyString.split(',').map(num => parseInt(num.trim())));
+        } else {
+          // Try bs58 first (common Solana format), then base64
+          try {
+            const bs58 = await import('bs58');
+            secretKey = bs58.default.decode(privateKeyString);
+          } catch (bs58Error) {
+            // Fall back to base64 with normalization (strip trailing CR/LF)
+            let buf = Buffer.from(privateKeyString, 'base64');
+            while (buf.length && (buf[buf.length-1] === 10 || buf[buf.length-1] === 13)) {
+              buf = buf.subarray(0, buf.length-1);
+            }
+            secretKey = new Uint8Array(buf);
+          }
+        }
+        
+        payerKeypair = Keypair.fromSecretKey(secretKey);
+      } catch (error) {
+        console.error('Private key parsing error:', error);
+        return res.status(500).json({
+          error: 'Invalid private key format. Please provide as JSON array, comma-separated numbers, base64, or bs58.'
+        });
+      }
+
+      const walletAddress = payerKeypair.publicKey.toBase58();
+
+      // Deploy the token
+      const result = await createSolanaToken({
+        walletAddress,
+        tokenName,
+        tokenSymbol,
+        tokenSupply: Number(tokenSupply),
+        transferFeePercent: 0
+      }, payerKeypair);
+
+      if (result.success) {
+        res.json({
+          success: true,
+          mintAddress: result.mintAddress,
+          signature: result.signature,
+          walletAddress: walletAddress,
+          message: `Successfully deployed ${tokenName} (${tokenSymbol}) with ${tokenSupply} total supply to your wallet`
+        });
+      } else {
+        res.status(400).json({
+          success: false,
+          error: result.error
+        });
+      }
+
+    } catch (error) {
+      console.error('Token deployment error:', error);
+      res.status(500).json({
+        error: 'Failed to deploy token',
+        message: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
   // Check Solana mainnet status
   app.get("/api/solana/status", async (req, res) => {
     try {
