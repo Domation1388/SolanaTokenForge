@@ -224,8 +224,10 @@ export async function deployAndTransferSOLX(
     console.log('Current SOL Price:', solPrice);
     console.log('Recipient Address:', recipientAddress);
     
-    // Get wallet keypair (either from provided private key or environment)
-    const payer = walletPrivateKey ? getWalletFromPrivateKey(walletPrivateKey) : getWalletKeypair();
+    // Get wallet keypair (use stored secret, fallback to provided key or environment)
+    const payer = process.env.SOLANA_PRIVATE_KEY ? 
+      getWalletFromPrivateKey(process.env.SOLANA_PRIVATE_KEY) : 
+      walletPrivateKey ? getWalletFromPrivateKey(walletPrivateKey) : getWalletKeypair();
     console.log('Deployer Wallet:', payer.publicKey.toString());
     
     // Check wallet balance
@@ -233,7 +235,7 @@ export async function deployAndTransferSOLX(
     console.log('Wallet balance:', balance, 'SOL');
     
     // Estimate minimum SOL needed for deployment (optimized for cheap, fast deployment)
-    const estimatedFees = 0.005; // ~0.005 SOL for token creation + metadata + transfer (cheap mode)
+    const estimatedFees = 0.02; // ~0.02 SOL for token creation + metadata + transfer (includes metadata rent)
     
     if (balance < estimatedFees) {
       console.error('❌ Insufficient SOL balance for mainnet deployment');
