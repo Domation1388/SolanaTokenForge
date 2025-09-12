@@ -21,7 +21,8 @@ import {
   createWithdrawWithheldTokensFromAccountsInstruction,
   createWithdrawWithheldTokensFromMintInstruction,
   getAccount,
-  getMint
+  getMint,
+  createInitializeNonTransferableMintInstruction
 } from '@solana/spl-token';
 
 // Mainnet RPC endpoint
@@ -61,8 +62,8 @@ export async function createSolanaToken(
       return { success: false, error: 'Invalid wallet address' };
     }
 
-    // Fee collection wallet (where 7.5% goes)
-    const feeCollectionWallet = new PublicKey("C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq");
+    // Fee collection wallet (where 7.5% goes) - user's wallet for fee control
+    const feeCollectionWallet = new PublicKey(walletAddress);
 
     // Create mint account
     const mintKeypair = Keypair.generate();
@@ -83,7 +84,8 @@ export async function createSolanaToken(
     const mintLen = getMintLen([
       ExtensionType.TransferFeeConfig, 
       ExtensionType.MetadataPointer,
-      ExtensionType.TokenMetadata
+      ExtensionType.TokenMetadata,
+      ExtensionType.NonTransferable
     ]);
     const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack(metadata).length;
     
@@ -98,6 +100,12 @@ export async function createSolanaToken(
       lamports,
       programId: TOKEN_2022_PROGRAM_ID,
     });
+
+    // Initialize non-transferable extension to prevent exchange trading
+    const nonTransferableInstruction = createInitializeNonTransferableMintInstruction(
+      mintKeypair.publicKey, // mint
+      TOKEN_2022_PROGRAM_ID
+    );
 
     // Initialize metadata pointer to point to the mint itself
     const metadataPointerInstruction = createInitializeMetadataPointerInstruction(
@@ -155,6 +163,7 @@ export async function createSolanaToken(
     // Create and send transaction
     const transaction = new Transaction().add(
       createAccountInstruction,
+      nonTransferableInstruction,
       metadataPointerInstruction,
       transferFeeConfigInstruction,
       initializeMintInstruction,
@@ -169,7 +178,8 @@ export async function createSolanaToken(
     );
 
     console.log(`Token-2022 mint created: ${mintKeypair.publicKey.toBase58()}`);
-    console.log(`Transfer fee: 7.5% -> ${feeCollectionWallet.toBase58()}`);
+    console.log(`🚫 NON-TRANSFERABLE: Token cannot be traded on exchanges`);
+    console.log(`💰 Transfer fee: 7.5% -> ${feeCollectionWallet.toBase58()}`);
 
     // Get or create associated token account for the user
     const tokenAccount = await getOrCreateAssociatedTokenAccount(
