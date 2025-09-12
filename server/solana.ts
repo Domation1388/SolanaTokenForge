@@ -14,16 +14,18 @@ import {
   TYPE_SIZE,
   LENGTH_SIZE,
   createInitializeMetadataPointerInstruction,
-  createInitializeInstruction,
-  createUpdateFieldInstruction,
-  pack,
-  TokenMetadata,
   createWithdrawWithheldTokensFromAccountsInstruction,
   createWithdrawWithheldTokensFromMintInstruction,
   getAccount,
   getMint,
   createInitializeNonTransferableMintInstruction
 } from '@solana/spl-token';
+import {
+  createInitializeInstruction,
+  createUpdateFieldInstruction,
+  pack,
+  TokenMetadata
+} from '@solana/spl-token-metadata';
 
 // Mainnet RPC endpoint
 const connection = new Connection(
@@ -70,8 +72,8 @@ export async function createSolanaToken(
 
     // Token metadata - NOT impersonating SOL (security/legal concern)
     const metadata: TokenMetadata = {
-      updateAuthority: payerKeypair.publicKey.toBase58(), // Use payer as authority to match signers
-      mint: mintKeypair.publicKey.toBase58(),
+      updateAuthority: payerKeypair.publicKey, // Use payer as authority to match signers
+      mint: mintKeypair.publicKey,
       name: "wSolana",
       symbol: "wSOL",
       uri: "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png",
@@ -113,7 +115,7 @@ export async function createSolanaToken(
     // Convert percentage to basis points properly
     const transferFeeBasisPoints = Math.floor(transferFeePercent * 100); // 7.5% = 750 basis points
     // Fix precision: Use pure BigInt arithmetic to avoid float precision errors
-    const maxFee = (BigInt(tokenSupply) * 10n**9n * 75n) / 1000n; // 7.5% of total supply as max fee
+    const maxFee = (BigInt(tokenSupply) * BigInt(10**9) * BigInt(75)) / BigInt(1000); // 7.5% of total supply as max fee
 
     // Initialize transfer fee config
     const transferFeeConfigInstruction = createInitializeTransferFeeConfigInstruction(
