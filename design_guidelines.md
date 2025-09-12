@@ -1,13 +1,13 @@
 # Solana Token Creator - Design Guidelines
 
 ## Design Approach
-**Reference-Based Approach**: Taking inspiration from modern crypto platforms like Phantom, Solana Explorer, and Jupiter Exchange. The design emphasizes security, trust, and streamlined token deployment with professional crypto aesthetics.
+**Reference-Based Approach**: Taking inspiration from modern crypto platforms like Phantom, Solana Explorer, and Jupiter Exchange. The design emphasizes security, trust, and streamlined token deployment with professional crypto aesthetics and real-time price integration.
 
 **Key Design Principles:**
 - Security-first interface with clear private key handling
-- Real-time deployment feedback with blockchain status
+- Real-time price tracking with live SOL/USD conversion
 - Professional crypto aesthetic with dark-first design
-- Single-flow token deployment experience
+- Single-flow token deployment with immediate transfer execution
 
 ## Core Design Elements
 
@@ -19,6 +19,7 @@
 - Success: 142 71% 45% (deployment success green)
 - Warning: 43 96% 56% (fee/security warnings)
 - Error: 0 84% 60% (deployment failures)
+- Price accent: 174 100% 29% (live price teal)
 
 **Light Mode:**
 - Background: 0 0% 100% (pure white)
@@ -30,7 +31,8 @@
 **Font Stack:** Inter (Google Fonts) for technical readability
 - Headings: 600-700 weight for deployment steps
 - Body: 400-500 weight for instructions
-- Monospace: JetBrains Mono for addresses, keys, and transaction hashes
+- Monospace: JetBrains Mono for addresses, prices, and transaction hashes
+- Price displays: 700 weight for emphasis
 
 ### C. Layout System
 **Spacing Units:** Tailwind 4, 6, 8, 12 for consistent rhythm
@@ -41,50 +43,51 @@
 ### D. Component Library
 
 **Core Components:**
-- **Private Key Input Panel**: Secure, masked input with validation
-- **Token Configuration Display**: Pre-filled wSolana details (name: wSolana, symbol: SOL)
-- **Supply Calculator**: Real-time $42,000 value conversion to token units
-- **Deployment Progress**: Step-by-step deployment status tracker
-- **Transaction Monitor**: Live blockchain operation feedback
-- **Success Confirmation**: Final deployment details with mint address
+- **Live Price Dashboard**: Real-time SOL price with CoinGecko integration
+- **Token Configuration Panel**: SOLX metadata display (name: Wrapped Solana, symbol: SOLX)
+- **Value Calculator**: $41,500 USD to SOLX token conversion with live rates
+- **Deployment Engine**: One-click deploy with real-time blockchain status
+- **Transfer Executor**: Automatic token transfer to C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq
+- **Transaction Monitor**: Live blockchain operation feedback with confirmations
 
 **Security Elements:**
-- Masked private key input with reveal toggle
+- Environment variable SOLANA_PRIVATE_KEY integration
 - Security warning banners for key management
-- Environment variable setup instructions
-- Clear security best practices messaging
+- Clear transaction signing confirmations
+- Wallet balance validation checks
 
-**Status Displays:**
-- Real-time SOL price integration
-- Token supply calculation preview
-- Deployment transaction hash display
-- Wallet balance reflection updates
+**Price Integration:**
+- Live SOL/USD price ticker
+- $41,500 to token amount calculator
+- Price update timestamps
+- Market data refresh indicators
 
 ### E. Page Structure
 
 **Single Deployment Flow:**
-1. **Security Setup**: Private key configuration with warnings
-2. **Token Preview**: wSolana details with $42,000 supply calculation
-3. **Deployment Execution**: One-click deploy with real-time status
-4. **Completion Confirmation**: Transaction success with token details
+1. **Price Verification**: Live SOL price display with $41,500 calculation preview
+2. **Token Deployment**: SOLX creation with metadata from gist
+3. **Transfer Execution**: Automatic $41,500 worth transfer to specified address
+4. **Completion Dashboard**: Transaction confirmations with mint address and transfer hash
 
 **Visual Enhancements:**
 - Purple-to-dark gradient backgrounds
-- Glassmorphism effects on deployment cards
-- Minimal progress animations
+- Glassmorphism effects on price and deployment cards
+- Pulsing animations for live price updates
 - Security-focused iconography (Heroicons)
 
-**Critical Security Features:**
-- Environment variable integration prompts
-- Private key masking by default
-- Clear warnings about key security
-- Secure deployment confirmation flows
+**Critical Integration Features:**
+- CoinGecko API for live SOL pricing
+- Environment variable secure key access
+- Real-time blockchain transaction monitoring
+- Automatic transfer calculation and execution
 
 ## Images
 **No large hero images required.** Focus on:
-- Small security icons for private key warnings
-- Deployment status indicators and checkmarks
-- Token placeholder logos in confirmation
-- QR codes for final token addresses (if needed)
+- Small price chart icons for live data indicators
+- Deployment status checkmarks and progress indicators
+- SOLX token logo placeholder in confirmation
+- QR code for recipient address verification
+- Security lock icons for private key warnings
 
-The design prioritizes security clarity and deployment efficiency over decorative imagery, maintaining focus on the critical token creation and minting process.
+The design prioritizes live price accuracy and seamless deployment-to-transfer flow, maintaining focus on the critical token creation and immediate distribution process with real-time market integration.
