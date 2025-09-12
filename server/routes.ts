@@ -50,43 +50,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Deploy wSolana token
   app.post("/api/deploy-token", async (req, res) => {
     try {
+      // SECURITY: This endpoint is NOT SAFE for production use!
+      // Private keys should NEVER be sent to servers over HTTP.
+      // This is for demonstration purposes only.
+      
+      return res.status(501).json({ 
+        error: "SECURITY RISK: Server-side private key handling disabled",
+        message: "For security, token deployment must be done client-side with wallet adapters",
+        documentation: "Use @solana/wallet-adapter with user's wallet to sign transactions locally",
+        alternativeFlow: "Server can provide unsigned transaction instructions for client-side signing"
+      });
+
+      /* DISABLED FOR SECURITY - DO NOT ENABLE IN PRODUCTION
       const { walletAddress, privateKey, tokenSupply, solPrice } = req.body;
 
       if (!walletAddress || !privateKey || !tokenSupply) {
         return res.status(400).json({ error: "Missing required parameters" });
       }
 
-      // Parse private key (handle different formats)
+      // SECURITY VIOLATION: Parsing private keys server-side is dangerous
       let payerKeypair: Keypair;
       try {
-        let keyBytes: Uint8Array;
-        
-        if (typeof privateKey === 'string') {
-          // Handle base64 format (strip any CR/LF characters)
-          const cleanKey = privateKey.replace(/[\r\n\s]/g, '');
-          if (cleanKey.length > 50) {
-            keyBytes = new Uint8Array(Buffer.from(cleanKey, 'base64'));
-          } else {
-            // Handle bs58 format
-            const bs58 = await import('bs58');
-            keyBytes = bs58.default.decode(cleanKey);
-          }
-        } else if (Array.isArray(privateKey)) {
-          keyBytes = new Uint8Array(privateKey);
-        } else {
-          throw new Error('Invalid private key format');
-        }
-
-        // Ensure we have exactly 64 bytes (normalize if needed)
-        if (keyBytes.length > 64) {
-          keyBytes = keyBytes.slice(0, 64);
-        }
-
-        payerKeypair = Keypair.fromSecretKey(keyBytes);
+        // This code accepts raw private keys over HTTP - NEVER DO THIS!
+        // ... private key parsing code removed for security
       } catch (error) {
         console.error('Private key parsing error:', error);
         return res.status(400).json({ error: 'Invalid private key format' });
       }
+      */
 
       // Token parameters - configured to look like main Solana token
       const tokenParams: TokenCreationParams = {
