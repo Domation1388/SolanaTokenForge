@@ -29,6 +29,8 @@ export function useWallet() {
   const solanaWallet = useSolanaWallet();
 
   return {
+    isConnected: solanaWallet.connected,
+    address: solanaWallet.publicKey?.toBase58() || null,
     connected: solanaWallet.connected,
     publicKey: solanaWallet.publicKey,
     connecting: solanaWallet.connecting,

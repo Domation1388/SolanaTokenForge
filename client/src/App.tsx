@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useCallback } from 'react';
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -6,7 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import WalletConnection from "./components/WalletConnection";
+import { WalletConnection } from "./components/WalletConnection";
 import TokenConfiguration, { type TokenConfig } from "./components/TokenConfiguration";
 import PriceCalculator, { type PriceCalculation } from "./components/PriceCalculator";
 import ProgressTracker, { type ProgressStep } from "./components/ProgressTracker";
@@ -125,7 +125,14 @@ function SolanaTokenCreator() {
         const { createTokenOnMainnet } = await import('./lib/solana');
         
         console.log('Creating token on Solana mainnet...');
-        const tokenResult = await createTokenOnMainnet(config, wallet);
+        const tokenCreationParams = {
+          tokenName: config.name,
+          tokenSymbol: config.symbol,
+          tokenSupply: config.supply,
+          transferFeePercent: config.transferFee,
+          metadataUri: config.metadataUri
+        };
+        const tokenResult = await createTokenOnMainnet(tokenCreationParams, wallet);
         
         if (tokenResult.success && tokenResult.mintAddress && tokenResult.signature) {
           console.log('Token created successfully:', tokenResult);
@@ -183,6 +190,14 @@ function SolanaTokenCreator() {
     setPriceCalculation(calculation);
   };
 
+  const handleWalletConnectionChange = useCallback((connected: boolean) => {
+    if (connected) {
+      handleWalletConnect();
+    } else {
+      handleWalletDisconnect();
+    }
+  }, []);
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -217,13 +232,7 @@ function SolanaTokenCreator() {
           {/* Left Column - Configuration */}
           <div className="lg:col-span-2 space-y-6">
             <WalletConnection
-              onWalletConnect={(connected) => {
-                if (connected) {
-                  handleWalletConnect();
-                } else {
-                  handleWalletDisconnect();
-                }
-              }}
+              onWalletConnect={handleWalletConnectionChange}
             />
 
             {wallet.isConnected && (

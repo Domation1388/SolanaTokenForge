@@ -88,23 +88,19 @@ export async function createTokenOnMainnet(
       connection,
       {
         publicKey: userPublicKey,
-        signTransaction: wallet.signTransaction,
-        signAllTransactions: wallet.signAllTransactions,
-      },
+      } as any,
       mintKeypair.publicKey,
       userPublicKey
     );
 
     console.log('Token account:', tokenAccount.address.toBase58());
 
-    // Mint tokens to user's account
+    // Mint tokens to user's account  
     const mintSignature = await mintTo(
       connection,
       {
         publicKey: userPublicKey,
-        signTransaction: wallet.signTransaction,
-        signAllTransactions: wallet.signAllTransactions,
-      },
+      } as any,
       mintKeypair.publicKey,
       tokenAccount.address,
       userPublicKey,

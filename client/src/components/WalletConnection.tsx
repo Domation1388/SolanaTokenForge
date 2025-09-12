@@ -22,7 +22,7 @@ export function WalletConnection({ onWalletConnect }: WalletConnectionProps) {
         <CardTitle className="flex items-center gap-2">
           <Wallet className="w-5 h-5" />
           Wallet Connection
-          {connected && <Badge variant="success" className="ml-auto">Mainnet</Badge>}
+          {connected && <Badge variant="default" className="ml-auto bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">Mainnet</Badge>}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
