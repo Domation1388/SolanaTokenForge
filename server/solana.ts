@@ -229,13 +229,24 @@ export async function deployAndTransferSOLX(
     const balance = await getWalletBalance(payer.publicKey);
     console.log('Wallet balance:', balance, 'SOL');
     
-    // FORCE DEPLOY: Skip balance check, let blockchain handle insufficient funds
-    console.log(`⚡ FORCE DEPLOY MODE: Attempting deployment with ${balance} SOL (fees will be handled by blockchain)`);
+    // Estimate minimum SOL needed for deployment (token creation + metadata + transfer)
+    const estimatedFees = 0.02; // ~0.02 SOL for token creation + metadata + transfer
     
-    // Optional: Keep minimal check as warning but continue
-    if (balance < 0.005) {
-      console.warn(`⚠️ Warning: Low SOL balance (${balance}). Deployment may fail due to insufficient fees.`);
+    if (balance < estimatedFees) {
+      console.error('❌ Insufficient SOL balance for mainnet deployment');
+      console.error('📋 Required: ~' + estimatedFees + ' SOL, Available: ' + balance + ' SOL');
+      console.error('💰 Please fund wallet ' + payer.publicKey.toString() + ' with SOL to proceed');
+      
+      return {
+        success: false,
+        error: `Insufficient SOL balance for mainnet deployment. Required: ~${estimatedFees} SOL, Available: ${balance} SOL. Please fund wallet ${payer.publicKey.toString()} with SOL and try again.`,
+        walletAddress: payer.publicKey.toString(),
+        requiredSol: estimatedFees,
+        currentBalance: balance
+      };
     }
+    
+    console.log('✅ Sufficient SOL balance for deployment');
 
     // Create mint account for SOLX token with transfer fees (using Token-2022 program)
     console.log('📝 Creating SOLX token mint with transfer fees...');

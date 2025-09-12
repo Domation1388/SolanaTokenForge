@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
 import { Rocket, DollarSign, Coins, ArrowRight, ExternalLink, CheckCircle, AlertTriangle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import FundingGuide from './FundingGuide';
 
 interface WalletInfo {
   publicKey: string;
@@ -130,6 +131,8 @@ export default function TokenDeployer({ wallet }: TokenDeployerProps) {
 
         console.log('✅ Deployment successful:', result);
       } else {
+        setDeploymentResult(result);
+        setCurrentStep('Deployment failed');
         throw new Error(result.error);
       }
     } catch (error) {
@@ -372,18 +375,53 @@ export default function TokenDeployer({ wallet }: TokenDeployerProps) {
           </div>
         )}
 
-        {/* Error Display */}
+        {/* Error Display with Funding Guide */}
         {deploymentResult && !deploymentResult.success && (
           <div className="space-y-4 pt-4 border-t">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-destructive" />
-              <h3 className="font-medium">Deployment Failed</h3>
-            </div>
-            <div className="bg-destructive/10 rounded-lg p-4">
-              <p className="text-sm text-destructive" data-testid="text-error-message">
-                {deploymentResult.error}
-              </p>
-            </div>
+            {deploymentResult.walletAddress && deploymentResult.requiredSol && deploymentResult.currentBalance !== undefined ? (
+              <FundingGuide
+                walletAddress={deploymentResult.walletAddress}
+                requiredSol={deploymentResult.requiredSol}
+                currentBalance={deploymentResult.currentBalance}
+                onRefresh={async () => {
+                  try {
+                    const response = await fetch(`/api/wallet/balance/${deploymentResult.walletAddress}`);
+                    const data = await response.json();
+                    if (data.success) {
+                      toast({
+                        title: "Balance Updated",
+                        description: `Current balance: ${data.balance.toFixed(4)} SOL`,
+                      });
+                      if (data.balance >= deploymentResult.requiredSol) {
+                        setDeploymentResult(null);
+                        toast({
+                          title: "Wallet Funded!",
+                          description: "You can now proceed with token deployment",
+                        });
+                      }
+                    }
+                  } catch (error) {
+                    toast({
+                      title: "Balance Check Failed",
+                      description: "Unable to check wallet balance",
+                      variant: "destructive"
+                    });
+                  }
+                }}
+              />
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-5 h-5 text-destructive" />
+                  <h3 className="font-medium">Deployment Failed</h3>
+                </div>
+                <div className="bg-destructive/10 rounded-lg p-4">
+                  <p className="text-sm text-destructive" data-testid="text-error-message">
+                    {deploymentResult.error}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </CardContent>
