@@ -163,6 +163,8 @@ function SolanaTokenCreator() {
         console.error('Error during token creation:', error);
         setCurrentStep(3); // Stay at creation step if token creation fails
       }
+
+    } catch (error) {
       console.error('Error creating token:', error);
       // Handle error state
       const errorTransaction: Transaction = {

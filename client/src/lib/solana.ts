@@ -6,6 +6,8 @@ import {
   TOKEN_PROGRAM_ID,
   ASSOCIATED_TOKEN_PROGRAM_ID
 } from '@solana/spl-token';
+import { clusterApiUrl } from '@solana/web3.js';
+
 
 // MAINNET ONLY - Force mainnet-beta for all environments
 export const connection = new Connection(
