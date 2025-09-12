@@ -1,121 +1,155 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-
-// CoinGecko API integration for live SOL prices
-async function fetchSolPrice() {
-  try {
-    const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true');
-    if (!response.ok) {
-      throw new Error(`CoinGecko API error: ${response.status}`);
-    }
-    const data = await response.json();
-    return {
-      price: data.solana.usd,
-      change24h: data.solana.usd_24h_change || 0,
-      lastUpdated: new Date().toISOString()
-    };
-  } catch (error) {
-    console.error('Failed to fetch SOL price:', error);
-    // Fallback to cached/default price
-    return {
-      price: 145.32,
-      change24h: 2.45,
-      lastUpdated: new Date().toISOString(),
-      error: 'Failed to fetch live price'
-    };
-  }
-}
+import { 
+  generateNewWallet, 
+  deployAndTransferSOLX, 
+  getWalletBalance,
+  getConnectionStatus,
+  getTransactionStatus
+} from "./solana";
+import { PublicKey } from "@solana/web3.js";
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Live SOL price endpoint
-  app.get('/api/sol-price', async (req, res) => {
+  // Wallet generation endpoint
+  app.post("/api/wallet/generate", async (req, res) => {
     try {
-      const priceData = await fetchSolPrice();
-      res.json(priceData);
+      console.log("🔐 Generating new mainnet wallet...");
+      const wallet = generateNewWallet();
+      const balance = await getWalletBalance(new PublicKey(wallet.publicKey));
+      
+      res.json({
+        success: true,
+        wallet: {
+          publicKey: wallet.publicKey,
+          privateKey: wallet.privateKey,
+          balance,
+          network: "mainnet-beta"
+        }
+      });
     } catch (error) {
-      console.error('Price endpoint error:', error);
-      res.status(500).json({ error: 'Failed to fetch SOL price' });
-    }
-  });
-
-  // Token metadata endpoint
-  app.get('/api/token-metadata', (req, res) => {
-    res.json({
-      name: "Wrapped Solana",
-      symbol: "SOLX",
-      description: "A wrapped Solana-style token with built-in transfer fees.",
-      image: "https://cryptologos.cc/logos/solana-sol-logo.png",
-      external_url: "https://solana.com",
-      attributes: [
-        { trait_type: "Category", value: "Utility Token" },
-        { trait_type: "Network", value: "Solana" }
-      ]
-    });
-  });
-
-  // Token deployment endpoint
-  app.post('/api/deploy-token', async (req, res) => {
-    try {
-      const { targetUsdAmount, recipientAddress } = req.body;
-      
-      if (!targetUsdAmount) {
-        return res.status(400).json({ error: 'Missing required parameter: targetUsdAmount' });
-      }
-
-      // SECURITY: Fetch current SOL price server-side to prevent manipulation
-      const priceData = await fetchSolPrice();
-      const currentSolPrice = priceData.price;
-
-      console.log('🚀 Deployment request received:', { targetUsdAmount, recipientAddress });
-      console.log('🔒 Server-fetched SOL price:', currentSolPrice);
-      
-      // Import the deployment function dynamically to avoid module loading issues
-      const { deployAndTransferSOLX } = await import('./solana');
-      
-      // Deploy and transfer SOLX tokens using server-fetched price
-      const result = await deployAndTransferSOLX(
-        targetUsdAmount,
-        currentSolPrice,
-        recipientAddress || "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq"
-      );
-      
-      res.json(result);
-    } catch (error) {
-      console.error('Deployment error:', error);
-      res.status(500).json({ 
+      console.error("Wallet generation failed:", error);
+      res.status(500).json({
         success: false,
-        error: error instanceof Error ? error.message : 'Deployment failed' 
+        error: error instanceof Error ? error.message : "Unknown error"
       });
     }
   });
 
-  // Transaction status endpoint
-  app.get('/api/transaction-status/:signature', async (req, res) => {
+  // Token deployment endpoint
+  app.post("/api/token/deploy", async (req, res) => {
     try {
-      const { signature } = req.params;
-      const { getTransactionStatus } = await import('./solana');
-      
-      const status = await getTransactionStatus(signature);
-      res.json(status);
+      const { 
+        targetUsdAmount, 
+        solPrice, 
+        recipientAddress, 
+        feeRecipientAddress,
+        walletPrivateKey 
+      } = req.body;
+
+      console.log("🚀 Deploying token with params:", {
+        targetUsdAmount,
+        solPrice,
+        recipientAddress,
+        feeRecipientAddress
+      });
+
+      const result = await deployAndTransferSOLX(
+        targetUsdAmount,
+        solPrice,
+        recipientAddress,
+        feeRecipientAddress,
+        walletPrivateKey
+      );
+
+      res.json(result);
     } catch (error) {
-      console.error('Transaction status error:', error);
-      res.status(500).json({ error: 'Failed to get transaction status' });
+      console.error("Token deployment failed:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 
-  // Connection status endpoint
-  app.get('/api/connection-status', async (req, res) => {
+  // Check wallet balance
+  app.get("/api/wallet/balance/:publicKey", async (req, res) => {
     try {
-      const { getConnectionStatus } = await import('./solana');
-      const status = await getConnectionStatus();
-      res.json(status);
+      const { publicKey } = req.params;
+      const balance = await getWalletBalance(new PublicKey(publicKey));
+      
+      res.json({
+        success: true,
+        balance,
+        network: "mainnet-beta"
+      });
     } catch (error) {
-      console.error('Connection status error:', error);
-      res.status(500).json({ error: 'Failed to get connection status' });
+      console.error("Balance check failed:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // Get transaction status
+  app.get("/api/transaction/status/:signature", async (req, res) => {
+    try {
+      const { signature } = req.params;
+      const status = await getTransactionStatus(signature);
+      
+      res.json({
+        success: true,
+        ...status
+      });
+    } catch (error) {
+      console.error("Transaction status check failed:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // Get Solana network status
+  app.get("/api/solana/status", async (req, res) => {
+    try {
+      const status = await getConnectionStatus();
+      res.json({
+        success: true,
+        ...status
+      });
+    } catch (error) {
+      console.error("Network status check failed:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
+
+  // SOL price endpoint (using CoinGecko)
+  app.get("/api/sol/price", async (req, res) => {
+    try {
+      const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd');
+      const data = await response.json();
+      
+      res.json({
+        success: true,
+        price: data.solana.usd,
+        timestamp: new Date().toISOString(),
+        source: "CoinGecko"
+      });
+    } catch (error) {
+      console.error("SOL price fetch failed:", error);
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 
   const httpServer = createServer(app);
+
   return httpServer;
 }

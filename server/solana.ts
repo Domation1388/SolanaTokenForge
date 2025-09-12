@@ -17,6 +17,14 @@ import {
   createInitializeMintInstruction,
   getMinimumBalanceForRentExemptMint,
   MINT_SIZE,
+  TOKEN_2022_PROGRAM_ID,
+  ExtensionType,
+  createInitializeTransferFeeConfigInstruction,
+  getMintLen,
+  createTransferCheckedWithFeeInstruction,
+  getTransferFeeAmount,
+  withdrawWithheldTokensFromMint,
+  withdrawWithheldTokensFromAccounts,
 } from '@solana/spl-token';
 import bs58 from 'bs58';
 import { createUmi } from '@metaplex-foundation/umi-bundle-defaults';
@@ -34,8 +42,8 @@ import {
   publicKey as umiPublicKey,
 } from '@metaplex-foundation/umi';
 
-// Configuration - using devnet for development
-const SOLANA_NETWORK = 'devnet';
+// Configuration - using mainnet for REAL token deployment
+const SOLANA_NETWORK = 'mainnet-beta';
 const connection = new Connection(clusterApiUrl(SOLANA_NETWORK), 'confirmed');
 
 // GitHub gist URL for SOLX metadata
@@ -119,6 +127,16 @@ async function createTokenMetadata(
 
 export const TOKEN_METADATA = FALLBACK_TOKEN_METADATA;
 
+// Generate new mainnet wallet keypair 
+export function generateNewWallet(): { publicKey: string; privateKey: string; keypair: Keypair } {
+  const keypair = Keypair.generate();
+  return {
+    publicKey: keypair.publicKey.toString(),
+    privateKey: bs58.encode(keypair.secretKey),
+    keypair
+  };
+}
+
 // Initialize wallet from private key
 function getWalletKeypair(): Keypair {
   const privateKeyString = process.env.SOLANA_PRIVATE_KEY;
@@ -141,6 +159,23 @@ function getWalletKeypair(): Keypair {
   }
 }
 
+// Initialize wallet from provided private key string
+export function getWalletFromPrivateKey(privateKeyString: string): Keypair {
+  try {
+    // Try to decode as base58 (standard format)
+    const privateKeyBytes = bs58.decode(privateKeyString);
+    return Keypair.fromSecretKey(privateKeyBytes);
+  } catch (error) {
+    try {
+      // Try to parse as JSON array (alternative format)
+      const privateKeyArray = JSON.parse(privateKeyString);
+      return Keypair.fromSecretKey(new Uint8Array(privateKeyArray));
+    } catch (parseError) {
+      throw new Error('Invalid private key format. Must be base58 string or JSON array.');
+    }
+  }
+}
+
 export interface DeploymentResult {
   success: boolean;
   mintAddress?: string;
@@ -149,7 +184,16 @@ export interface DeploymentResult {
   transferHash?: string;
   tokensDeployed?: number;
   usdValue?: number;
+  feeCollectorAddress?: string;
+  transferFeeRate?: string;
   error?: string;
+}
+
+export interface WalletInfo {
+  publicKey: string;
+  privateKey: string;
+  balance: number;
+  network: string;
 }
 
 // Get wallet balance
@@ -163,11 +207,13 @@ export async function getWalletBalance(publicKey: PublicKey): Promise<number> {
   }
 }
 
-// Deploy SOLX token and transfer $41,500 worth to specified address
+// Deploy SOLX token with transfer fees and transfer to specified address
 export async function deployAndTransferSOLX(
   targetUsdAmount: number,
   solPrice: number,
-  recipientAddress: string = "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq"
+  recipientAddress: string = "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq",
+  feeRecipientAddress: string = "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq",
+  walletPrivateKey?: string
 ): Promise<DeploymentResult> {
   try {
     console.log('🚀 Starting SOLX token deployment and transfer...');
@@ -175,8 +221,8 @@ export async function deployAndTransferSOLX(
     console.log('Current SOL Price:', solPrice);
     console.log('Recipient Address:', recipientAddress);
     
-    // Get wallet keypair
-    const payer = getWalletKeypair();
+    // Get wallet keypair (either from provided private key or environment)
+    const payer = walletPrivateKey ? getWalletFromPrivateKey(walletPrivateKey) : getWalletKeypair();
     console.log('Deployer Wallet:', payer.publicKey.toString());
     
     // Check wallet balance
@@ -191,25 +237,45 @@ export async function deployAndTransferSOLX(
       console.warn(`⚠️ Warning: Low SOL balance (${balance}). Deployment may fail due to insufficient fees.`);
     }
 
-    // Create mint account for SOLX token with proper transaction signature capture
-    console.log('📝 Creating SOLX token mint...');
+    // Create mint account for SOLX token with transfer fees (using Token-2022 program)
+    console.log('📝 Creating SOLX token mint with transfer fees...');
     const mintKeypair = Keypair.generate();
+    const feeRecipient = new PublicKey(feeRecipientAddress);
     
-    // Get minimum lamports required for rent exemption
-    const mintRent = await getMinimumBalanceForRentExemptMint(connection);
+    // Configure transfer fee: 7.5% fee rate (750 basis points out of 10,000)
+    const transferFeeConfigAuthority = payer.publicKey;
+    const withdrawWithheldAuthority = payer.publicKey;
+    const feeBasisPoints = 750; // 7.5%
+    const maxFee = BigInt(5000000000); // Maximum fee of 5 tokens (in lamports with 9 decimals)
     
-    // Build the mint creation transaction manually to capture signature
+    // Calculate space needed for mint with transfer fee extension
+    const mintSpace = getMintLen([ExtensionType.TransferFeeConfig]);
+    const mintRent = await connection.getMinimumBalanceForRentExemption(mintSpace);
+    
+    // Build the mint creation transaction with transfer fee extension
     const mintTransaction = new Transaction();
     
-    // Create account instruction
+    // Create account instruction with proper space for extensions
     mintTransaction.add(
       SystemProgram.createAccount({
         fromPubkey: payer.publicKey,
         newAccountPubkey: mintKeypair.publicKey,
         lamports: mintRent,
-        space: MINT_SIZE,
-        programId: TOKEN_PROGRAM_ID,
+        space: mintSpace,
+        programId: TOKEN_2022_PROGRAM_ID, // Use Token-2022 for transfer fees
       })
+    );
+    
+    // Initialize transfer fee config extension
+    mintTransaction.add(
+      createInitializeTransferFeeConfigInstruction(
+        mintKeypair.publicKey, // mint
+        transferFeeConfigAuthority, // transfer fee config authority
+        withdrawWithheldAuthority, // withdraw withheld authority  
+        feeBasisPoints, // fee basis points
+        maxFee, // maximum fee
+        TOKEN_2022_PROGRAM_ID
+      )
     );
     
     // Initialize mint instruction
@@ -218,7 +284,8 @@ export async function deployAndTransferSOLX(
         mintKeypair.publicKey, // mint
         9, // decimals
         payer.publicKey, // mint authority
-        payer.publicKey // freeze authority
+        payer.publicKey, // freeze authority
+        TOKEN_2022_PROGRAM_ID
       )
     );
     
@@ -246,18 +313,22 @@ export async function deployAndTransferSOLX(
     // Convert recipient address to PublicKey
     const recipient = new PublicKey(recipientAddress);
     
-    // Get or create associated token account for recipient
+    // Get or create associated token account for recipient (Token-2022)
     console.log('🔗 Creating recipient token account...');
     const recipientTokenAccount = await getOrCreateAssociatedTokenAccount(
       connection,
       payer,
       mint,
-      recipient
+      recipient,
+      false, // allowOwnerOffCurve
+      undefined, // commitment
+      undefined, // confirmOptions
+      TOKEN_2022_PROGRAM_ID // use Token-2022 program
     );
 
     console.log('✅ Recipient token account:', recipientTokenAccount.address.toString());
     
-    // Mint tokens directly to recipient's account
+    // Mint tokens directly to recipient's account (Token-2022)
     console.log('🪙 Minting tokens to recipient...');
     const transferSignature = await mintTo(
       connection,
@@ -265,19 +336,40 @@ export async function deployAndTransferSOLX(
       mint,
       recipientTokenAccount.address,
       payer,
-      tokensToMint
+      tokensToMint,
+      undefined, // multiSigners
+      undefined, // confirmOptions
+      TOKEN_2022_PROGRAM_ID // use Token-2022 program
     );
     
     console.log('✅ Transfer completed:', transferSignature);
     
+    // Create fee collection account for future fee withdrawal
+    console.log('💰 Setting up fee collection system...');
+    const feeCollectorTokenAccount = await getOrCreateAssociatedTokenAccount(
+      connection,
+      payer,
+      mint,
+      feeRecipient,
+      false, // allowOwnerOffCurve
+      undefined, // commitment
+      undefined, // confirmOptions
+      TOKEN_2022_PROGRAM_ID // use Token-2022 program
+    );
+    
+    console.log('✅ Fee collection account created:', feeCollectorTokenAccount.address.toString());
+    console.log('✅ Transfer fees (7.5%) will be collected to:', feeRecipientAddress);
+    
     return {
       success: true,
       mintAddress: mint.toString(),
-      deploymentHash: mintSignature, // FIXED: Use actual mint transaction signature
-      metadataHash: metadataSignature, // NEW: Metaplex metadata transaction signature
+      deploymentHash: mintSignature,
+      metadataHash: metadataSignature,
       transferHash: transferSignature,
-      tokensDeployed: tokensToMint / Math.pow(10, 9), // Convert back to human readable
-      usdValue: targetUsdAmount
+      tokensDeployed: tokensToMint / Math.pow(10, 9),
+      usdValue: targetUsdAmount,
+      feeCollectorAddress: feeCollectorTokenAccount.address.toString(),
+      transferFeeRate: '7.5%'
     };
     
   } catch (error) {
