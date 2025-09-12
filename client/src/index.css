@@ -24,43 +24,43 @@
 
   --card-foreground: 222 84% 5%;
 
-  --card-border: 214 32% 91%;
+  --card-border: 214 32% 86%;
 
-  --sidebar: 210 40% 96%;
+  --sidebar: 210 20% 95%;
 
   --sidebar-foreground: 222 84% 5%;
 
-  --sidebar-border: 214 32% 88%;
+  --sidebar-border: 214 32% 84%;
 
   --sidebar-primary: 259 94% 51%;
 
   --sidebar-primary-foreground: 210 40% 98%;
 
-  --sidebar-accent: 210 40% 90%;
+  --sidebar-accent: 210 40% 88%;
 
   --sidebar-accent-foreground: 222 84% 5%;
 
   --sidebar-ring: 259 94% 51%;
 
-  --popover: 0 0% 100%;
+  --popover: 210 40% 93%;
 
   --popover-foreground: 222 84% 5%;
 
-  --popover-border: 214 32% 91%;
+  --popover-border: 214 32% 84%;
 
   --primary: 259 94% 51%;
 
   --primary-foreground: 210 40% 98%;
 
-  --secondary: 210 40% 94%;
+  --secondary: 210 40% 90%;
 
   --secondary-foreground: 222 84% 5%;
 
-  --muted: 210 40% 96%;
+  --muted: 210 40% 93%;
 
-  --muted-foreground: 215 16% 47%;
+  --muted-foreground: 215 13% 37%;
 
-  --accent: 210 40% 96%;
+  --accent: 210 40% 92%;
 
   --accent-foreground: 222 84% 5%;
 
@@ -68,26 +68,26 @@
 
   --destructive-foreground: 210 40% 98%;
 
-  --input: 214 32% 85%;
+  --input: 214 32% 82%;
   --ring: 259 94% 51%;
   --chart-1: 259 94% 51%;
   --chart-2: 142 71% 45%;
   --chart-3: 43 96% 56%;
   --chart-4: 0 84% 60%;
-  --chart-5: 217 91% 60%;
+  --chart-5: 221 83% 53%;
 
   --font-sans: Inter, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: JetBrains Mono, monospace;
   --radius: .5rem; /* 8px */
-  --shadow-2xs: 0px 1px 2px 0px rgba(0, 0, 0, 0.05);
-  --shadow-xs: 0px 1px 3px 0px rgba(0, 0, 0, 0.10), 0px 1px 2px -1px rgba(0, 0, 0, 0.10);
-  --shadow-sm: 0px 1px 3px 0px rgba(0, 0, 0, 0.10), 0px 1px 2px -1px rgba(0, 0, 0, 0.10);
-  --shadow: 0px 1px 3px 0px rgba(0, 0, 0, 0.10), 0px 1px 2px -1px rgba(0, 0, 0, 0.10);
-  --shadow-md: 0px 4px 6px -1px rgba(0, 0, 0, 0.10), 0px 2px 4px -2px rgba(0, 0, 0, 0.10);
-  --shadow-lg: 0px 10px 15px -3px rgba(0, 0, 0, 0.10), 0px 4px 6px -4px rgba(0, 0, 0, 0.10);
-  --shadow-xl: 0px 20px 25px -5px rgba(0, 0, 0, 0.10), 0px 8px 10px -6px rgba(0, 0, 0, 0.10);
-  --shadow-2xl: 0px 25px 50px -12px rgba(0, 0, 0, 0.25);
+  --shadow-2xs: 0px 1px 2px 0px hsl(220 43% 11% / 0.05);
+  --shadow-xs: 0px 1px 3px 0px hsl(220 43% 11% / 0.10);
+  --shadow-sm: 0px 1px 2px 0px hsl(220 43% 11% / 0.05), 0px 1px 3px -1px hsl(220 43% 11% / 0.10);
+  --shadow: 0px 1px 3px 0px hsl(220 43% 11% / 0.10), 0px 1px 2px -1px hsl(220 43% 11% / 0.10);
+  --shadow-md: 0px 4px 6px -1px hsl(220 43% 11% / 0.10), 0px 2px 4px -2px hsl(220 43% 11% / 0.10);
+  --shadow-lg: 0px 10px 15px -3px hsl(220 43% 11% / 0.10), 0px 4px 6px -4px hsl(220 43% 11% / 0.10);
+  --shadow-xl: 0px 20px 25px -5px hsl(220 43% 11% / 0.10), 0px 8px 10px -6px hsl(220 43% 11% / 0.10);
+  --shadow-2xl: 0px 25px 50px -12px hsl(220 43% 11% / 0.25);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
 
@@ -136,25 +136,25 @@
 
   --foreground: 210 40% 98%;
 
-  --border: 17 16% 18%;
+  --border: 17 16% 16%;
 
   --card: 17 16% 12%;
 
   --card-foreground: 210 40% 98%;
 
-  --card-border: 17 16% 20%;
+  --card-border: 17 16% 18%;
 
-  --sidebar: 17 16% 10%;
+  --sidebar: 17 16% 8%;
 
   --sidebar-foreground: 210 40% 98%;
 
-  --sidebar-border: 17 16% 16%;
+  --sidebar-border: 17 16% 14%;
 
   --sidebar-primary: 259 94% 51%;
 
   --sidebar-primary-foreground: 210 40% 98%;
 
-  --sidebar-accent: 17 16% 14%;
+  --sidebar-accent: 17 16% 18%;
 
   --sidebar-accent-foreground: 210 40% 98%;
 
@@ -170,15 +170,15 @@
 
   --primary-foreground: 210 40% 98%;
 
-  --secondary: 17 16% 16%;
+  --secondary: 17 16% 20%;
 
   --secondary-foreground: 210 40% 98%;
 
-  --muted: 17 16% 13%;
+  --muted: 17 16% 18%;
 
-  --muted-foreground: 17 8% 65%;
+  --muted-foreground: 215 20% 65%;
 
-  --accent: 17 16% 14%;
+  --accent: 17 16% 16%;
 
   --accent-foreground: 210 40% 98%;
 
@@ -188,20 +188,21 @@
 
   --input: 17 16% 22%;
   --ring: 259 94% 51%;
-  --chart-1: 259 94% 67%;
+  --chart-1: 259 94% 70%;
   --chart-2: 142 71% 65%;
-  --chart-3: 43 96% 68%;
-  --chart-4: 0 84% 72%;
-  --chart-5: 217 91% 72%;
+  --chart-3: 43 96% 76%;
+  --chart-4: 0 84% 75%;
+  --chart-5: 221 83% 73%;
 
-  --shadow-2xs: 0px 1px 2px 0px rgba(0, 0, 0, 0.25);
-  --shadow-xs: 0px 1px 3px 0px rgba(0, 0, 0, 0.30), 0px 1px 2px -1px rgba(0, 0, 0, 0.30);
-  --shadow-sm: 0px 1px 3px 0px rgba(0, 0, 0, 0.30), 0px 1px 2px -1px rgba(0, 0, 0, 0.30);
-  --shadow: 0px 1px 3px 0px rgba(0, 0, 0, 0.30), 0px 1px 2px -1px rgba(0, 0, 0, 0.30);
-  --shadow-md: 0px 4px 6px -1px rgba(0, 0, 0, 0.40), 0px 2px 4px -2px rgba(0, 0, 0, 0.40);
-  --shadow-lg: 0px 10px 15px -3px rgba(0, 0, 0, 0.50), 0px 4px 6px -4px rgba(0, 0, 0, 0.50);
-  --shadow-xl: 0px 20px 25px -5px rgba(0, 0, 0, 0.60), 0px 8px 10px -6px rgba(0, 0, 0, 0.60);
-  --shadow-2xl: 0px 25px 50px -12px rgba(0, 0, 0, 0.75);
+  --shadow-2xs: 0px 1px 2px 0px hsl(0 0% 0% / 0.30);
+  --shadow-xs: 0px 1px 3px 0px hsl(0 0% 0% / 0.40);
+  --shadow-sm: 0px 1px 2px 0px hsl(0 0% 0% / 0.30), 0px 1px 3px -1px hsl(0 0% 0% / 0.40);
+  --shadow: 0px 1px 3px 0px hsl(0 0% 0% / 0.40), 0px 1px 2px -1px hsl(0 0% 0% / 0.40);
+  --shadow-md: 0px 4px 6px -1px hsl(0 0% 0% / 0.40), 0px 2px 4px -2px hsl(0 0% 0% / 0.40);
+  --shadow-lg: 0px 10px 15px -3px hsl(0 0% 0% / 0.40), 0px 4px 6px -4px hsl(0 0% 0% / 0.40);
+  --shadow-xl: 0px 20px 25px -5px hsl(0 0% 0% / 0.40), 0px 8px 10px -6px hsl(0 0% 0% / 0.40);
+  --shadow-2xl: 0px 25px 50px -12px hsl(0 0% 0% / 0.60);
+
 }
 
 @layer base {

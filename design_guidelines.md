@@ -1,22 +1,24 @@
 # Solana Token Creator - Design Guidelines
 
 ## Design Approach
-**Reference-Based Approach**: Taking inspiration from modern crypto and DeFi platforms like Phantom, Solana Explorer, and Jupiter Exchange. The design emphasizes trust, technical precision, and professional crypto aesthetics while maintaining accessibility for both technical and non-technical users.
+**Reference-Based Approach**: Taking inspiration from modern crypto platforms like Phantom, Solana Explorer, and Jupiter Exchange. The design emphasizes security, trust, and streamlined token deployment with professional crypto aesthetics.
 
 **Key Design Principles:**
+- Security-first interface with clear private key handling
+- Real-time deployment feedback with blockchain status
 - Professional crypto aesthetic with dark-first design
-- Clear visual hierarchy for complex blockchain operations
-- Trust-building through clean, technical presentation
-- Progressive disclosure for advanced features
+- Single-flow token deployment experience
 
 ## Core Design Elements
 
 ### A. Color Palette
-**Primary Colors (Dark Mode):**
+**Dark Mode (Primary):**
 - Background: 17 24% 9% (deep charcoal)
 - Surface: 17 16% 12% (elevated dark)
 - Primary: 259 94% 51% (Solana purple)
-- Success: 142 71% 45% (crypto green)
+- Success: 142 71% 45% (deployment success green)
+- Warning: 43 96% 56% (fee/security warnings)
+- Error: 0 84% 60% (deployment failures)
 
 **Light Mode:**
 - Background: 0 0% 100% (pure white)
@@ -24,71 +26,65 @@
 - Primary: 259 94% 51% (consistent purple)
 - Text: 222 84% 5% (near black)
 
-**Accent Colors:**
-- Warning: 43 96% 56% (amber for fees/costs)
-- Error: 0 84% 60% (red for failures)
-
 ### B. Typography
-**Font Stack:** Inter (Google Fonts) for clean, technical readability
-- Headings: 600-700 weight, generous spacing
-- Body: 400-500 weight, optimized for scanning
-- Code/Addresses: JetBrains Mono for wallet addresses and technical data
+**Font Stack:** Inter (Google Fonts) for technical readability
+- Headings: 600-700 weight for deployment steps
+- Body: 400-500 weight for instructions
+- Monospace: JetBrains Mono for addresses, keys, and transaction hashes
 
 ### C. Layout System
-**Spacing Units:** Tailwind 4, 6, 8, 12 units for consistent rhythm
-- Container max-width: 1200px
+**Spacing Units:** Tailwind 4, 6, 8, 12 for consistent rhythm
+- Single-column deployment flow
 - Card padding: p-6 to p-8
-- Section spacing: mb-8 to mb-12
+- Section spacing: mb-8 for deployment steps
 
 ### D. Component Library
 
-**Primary Components:**
-- **Wallet Connection Card**: Prominent connection status with address display
-- **Token Configuration Panel**: Step-by-step token creation form
-- **Progress Tracker**: Visual steps for token creation process
-- **Transaction Status**: Real-time feedback for blockchain operations
-- **Address Display**: Copy-friendly wallet and token addresses
-- **Fee Calculator**: Live SOL price integration with cost breakdown
+**Core Components:**
+- **Private Key Input Panel**: Secure, masked input with validation
+- **Token Configuration Display**: Pre-filled wSolana details (name: wSolana, symbol: SOL)
+- **Supply Calculator**: Real-time $42,000 value conversion to token units
+- **Deployment Progress**: Step-by-step deployment status tracker
+- **Transaction Monitor**: Live blockchain operation feedback
+- **Success Confirmation**: Final deployment details with mint address
 
-**Navigation:**
-- Clean header with wallet connection status
-- Step-based navigation for token creation flow
-- Minimal sidebar for advanced features
+**Security Elements:**
+- Masked private key input with reveal toggle
+- Security warning banners for key management
+- Environment variable setup instructions
+- Clear security best practices messaging
 
-**Forms:**
-- Large, touch-friendly inputs for token details
-- Real-time validation with crypto-specific formatting
-- Clear error states with actionable guidance
-
-**Data Displays:**
-- Monospace addresses with copy buttons
-- Live price feeds with refresh indicators
-- Transaction history with status badges
-
-**Overlays:**
-- Modal confirmations for critical operations
-- Toast notifications for transaction status
-- Loading overlays with blockchain-specific messaging
+**Status Displays:**
+- Real-time SOL price integration
+- Token supply calculation preview
+- Deployment transaction hash display
+- Wallet balance reflection updates
 
 ### E. Page Structure
 
-**Main Dashboard:**
-1. **Hero Section**: Wallet connection and current balance
-2. **Token Creator**: Step-by-step token configuration
-3. **Live Pricing**: SOL price integration with calculation preview
-4. **Transaction Status**: Real-time blockchain operation feedback
+**Single Deployment Flow:**
+1. **Security Setup**: Private key configuration with warnings
+2. **Token Preview**: wSolana details with $42,000 supply calculation
+3. **Deployment Execution**: One-click deploy with real-time status
+4. **Completion Confirmation**: Transaction success with token details
 
 **Visual Enhancements:**
-- Subtle gradient backgrounds (purple to dark)
-- Glassmorphism effects on cards
-- Minimal animations for state transitions
-- Crypto-themed iconography (Heroicons)
+- Purple-to-dark gradient backgrounds
+- Glassmorphism effects on deployment cards
+- Minimal progress animations
+- Security-focused iconography (Heroicons)
+
+**Critical Security Features:**
+- Environment variable integration prompts
+- Private key masking by default
+- Clear warnings about key security
+- Secure deployment confirmation flows
 
 ## Images
-No large hero images required. Focus on:
-- Small crypto/blockchain icons for features
-- Status indicators and progress visuals
-- QR codes for wallet addresses (generated)
-- Token logos/placeholders in forms
+**No large hero images required.** Focus on:
+- Small security icons for private key warnings
+- Deployment status indicators and checkmarks
+- Token placeholder logos in confirmation
+- QR codes for final token addresses (if needed)
 
-The design prioritizes functional clarity over decorative imagery, maintaining focus on the technical token creation process.
+The design prioritizes security clarity and deployment efficiency over decorative imagery, maintaining focus on the critical token creation and minting process.

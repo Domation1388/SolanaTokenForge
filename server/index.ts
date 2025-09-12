@@ -47,12 +47,6 @@ app.use((req, res, next) => {
     throw err;
   });
 
-  // Add API health check endpoint
-  app.head("/api", (_req, res) => res.status(200).end());
-
-  // Add API 404 fence to prevent API routes from falling through to Vite's catch-all
-  app.all("/api/*", (_req, res) => res.status(404).json({ error: "Not Found" }));
-
   // importantly only setup vite in development and after
   // setting up all the other routes so the catch-all route
   // doesn't interfere with the other routes
