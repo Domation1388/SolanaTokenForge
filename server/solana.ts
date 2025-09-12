@@ -20,7 +20,7 @@ import {
 } from '@solana/spl-token';
 import bs58 from 'bs58';
 import { createUmi } from '@metaplex-foundation/umi-bundle-defaults';
-import { walletAdapterIdentity } from '@metaplex-foundation/umi-web3js-adapters';
+// Note: walletAdapterIdentity import removed as it's not available in this package version
 import {
   createMetadataAccountV3,
   CreateMetadataAccountV3InstructionAccounts,
@@ -183,8 +183,12 @@ export async function deployAndTransferSOLX(
     const balance = await getWalletBalance(payer.publicKey);
     console.log('Wallet balance:', balance, 'SOL');
     
-    if (balance < 0.1) {
-      throw new Error(`Insufficient SOL balance: ${balance}. Need at least 0.1 SOL for deployment.`);
+    // FORCE DEPLOY: Skip balance check, let blockchain handle insufficient funds
+    console.log(`⚡ FORCE DEPLOY MODE: Attempting deployment with ${balance} SOL (fees will be handled by blockchain)`);
+    
+    // Optional: Keep minimal check as warning but continue
+    if (balance < 0.005) {
+      console.warn(`⚠️ Warning: Low SOL balance (${balance}). Deployment may fail due to insufficient fees.`);
     }
 
     // Create mint account for SOLX token with proper transaction signature capture
