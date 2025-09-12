@@ -217,8 +217,13 @@ function SolanaTokenCreator() {
           {/* Left Column - Configuration */}
           <div className="lg:col-span-2 space-y-6">
             <WalletConnection
-              onConnect={handleWalletConnect}
-              onDisconnect={handleWalletDisconnect}
+              onWalletConnect={(connected) => {
+                if (connected) {
+                  handleWalletConnect();
+                } else {
+                  handleWalletDisconnect();
+                }
+              }}
             />
 
             {wallet.isConnected && (

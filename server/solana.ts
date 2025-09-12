@@ -9,8 +9,10 @@ import {
 } from '@solana/spl-token';
 
 // Mainnet RPC endpoint
-const MAINNET_RPC = 'https://api.mainnet-beta.solana.com';
-const connection = new Connection(MAINNET_RPC, 'confirmed');
+const connection = new Connection(
+  process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
+  'confirmed'
+);
 
 export interface TokenCreationParams {
   walletAddress: string;

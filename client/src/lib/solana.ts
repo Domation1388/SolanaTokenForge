@@ -9,9 +9,9 @@ import {
 import { clusterApiUrl } from '@solana/web3.js';
 
 
-// MAINNET ONLY - Force mainnet-beta for all environments
+// Initialize connection to Solana mainnet
 export const connection = new Connection(
-  clusterApiUrl('mainnet-beta'),
+  process.env.REACT_APP_SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com',
   'confirmed'
 );
 
