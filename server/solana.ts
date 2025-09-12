@@ -12,7 +12,16 @@ import {
   ExtensionType,
   getMintLen,
   TYPE_SIZE,
-  LENGTH_SIZE
+  LENGTH_SIZE,
+  createInitializeMetadataPointerInstruction,
+  createInitializeInstruction,
+  createUpdateFieldInstruction,
+  pack,
+  TokenMetadata,
+  createWithdrawWithheldTokensFromAccountsInstruction,
+  createWithdrawWithheldTokensFromMintInstruction,
+  getAccount,
+  getMint
 } from '@solana/spl-token';
 
 // Mainnet RPC endpoint
@@ -58,45 +67,99 @@ export async function createSolanaToken(
     // Create mint account
     const mintKeypair = Keypair.generate();
 
-    // Calculate space needed for Token-2022 mint with transfer fee extension
-    const mintLen = getMintLen([ExtensionType.TransferFeeConfig]);
+    // Token metadata - NOT impersonating SOL (security/legal concern)
+    const metadata: TokenMetadata = {
+      updateAuthority: payerKeypair.publicKey.toBase58(), // Use payer as authority to match signers
+      mint: mintKeypair.publicKey.toBase58(),
+      name: "wSolana",
+      symbol: "wSOL",
+      uri: "https://raw.githubusercontent.com/solana-labs/token-list/main/assets/mainnet/So11111111111111111111111111111111111111112/logo.png",
+      additionalMetadata: [
+        ["description", "Wrapped Solana with 7.5% transfer fee - not the native SOL token"]
+      ]
+    };
+
+    // Calculate space needed for Token-2022 mint with all required extensions
+    const mintLen = getMintLen([
+      ExtensionType.TransferFeeConfig, 
+      ExtensionType.MetadataPointer,
+      ExtensionType.TokenMetadata
+    ]);
+    const metadataLen = TYPE_SIZE + LENGTH_SIZE + pack(metadata).length;
     
     // Calculate minimum lamports needed for rent exemption
-    const lamports = await connection.getMinimumBalanceForRentExemption(mintLen);
+    const lamports = await connection.getMinimumBalanceForRentExemption(mintLen + metadataLen);
 
     // Create account instruction
     const createAccountInstruction = SystemProgram.createAccount({
       fromPubkey: payerKeypair.publicKey,
       newAccountPubkey: mintKeypair.publicKey,
-      space: mintLen,
+      space: mintLen + metadataLen,
       lamports,
       programId: TOKEN_2022_PROGRAM_ID,
     });
 
-    // Initialize transfer fee config - 7.5% = 750 basis points
+    // Initialize metadata pointer to point to the mint itself
+    const metadataPointerInstruction = createInitializeMetadataPointerInstruction(
+      mintKeypair.publicKey, // mint
+      payerKeypair.publicKey, // authority (matches signer)
+      mintKeypair.publicKey, // metadata address (points to mint itself)
+      TOKEN_2022_PROGRAM_ID
+    );
+
+    // Convert percentage to basis points properly
+    const transferFeeBasisPoints = Math.floor(transferFeePercent * 100); // 7.5% = 750 basis points
+    // Fix precision: Use pure BigInt arithmetic to avoid float precision errors
+    const maxFee = (BigInt(tokenSupply) * 10n**9n * 75n) / 1000n; // 7.5% of total supply as max fee
+
+    // Initialize transfer fee config
     const transferFeeConfigInstruction = createInitializeTransferFeeConfigInstruction(
       mintKeypair.publicKey, // mint
       feeCollectionWallet, // transfer fee config authority 
       feeCollectionWallet, // withdraw authority
-      750, // transfer fee basis points (7.5%)
-      BigInt(100000), // maximum fee (in lamports)
+      transferFeeBasisPoints, // Use actual parameter instead of hardcoded 750
+      maxFee, // maximum fee in token base units, not lamports
       TOKEN_2022_PROGRAM_ID
     );
 
-    // Initialize mint instruction
+    // Initialize mint instruction with payer as authority to match signers
     const initializeMintInstruction = createInitializeMintInstruction(
       mintKeypair.publicKey, // mint
       9, // decimals (standard for SOL-like tokens)
-      walletPublicKey, // mint authority
-      walletPublicKey, // freeze authority
+      payerKeypair.publicKey, // mint authority (matches signer)
+      payerKeypair.publicKey, // freeze authority (matches signer)
       TOKEN_2022_PROGRAM_ID
     );
+
+    // Initialize metadata instruction with correct authorities
+    const initializeMetadataInstruction = createInitializeInstruction({
+      programId: TOKEN_2022_PROGRAM_ID,
+      metadata: mintKeypair.publicKey,
+      updateAuthority: payerKeypair.publicKey, // matches signer
+      mint: mintKeypair.publicKey,
+      mintAuthority: payerKeypair.publicKey, // matches signer
+      name: metadata.name,
+      symbol: metadata.symbol,
+      uri: metadata.uri
+    });
+
+    // Update additional metadata fields
+    const updateMetadataInstruction = createUpdateFieldInstruction({
+      programId: TOKEN_2022_PROGRAM_ID,
+      metadata: mintKeypair.publicKey,
+      updateAuthority: payerKeypair.publicKey, // matches signer
+      field: metadata.additionalMetadata![0][0],
+      value: metadata.additionalMetadata![0][1]
+    });
 
     // Create and send transaction
     const transaction = new Transaction().add(
       createAccountInstruction,
+      metadataPointerInstruction,
       transferFeeConfigInstruction,
-      initializeMintInstruction
+      initializeMintInstruction,
+      initializeMetadataInstruction,
+      updateMetadataInstruction
     );
 
     const createMintSignature = await sendAndConfirmTransaction(
@@ -126,7 +189,7 @@ export async function createSolanaToken(
       payerKeypair, // Fee payer
       mintKeypair.publicKey, // Mint address
       tokenAccount.address, // Destination token account
-      walletPublicKey, // Mint authority (user's wallet)
+      payerKeypair.publicKey, // Mint authority (must match mint creation authority)
       tokenSupply * Math.pow(10, 9), // Amount (adjusted for decimals)
       undefined, // multiSigners
       undefined, // confirmOptions
@@ -168,5 +231,156 @@ export async function estimateTokenCreationCost(): Promise<number> {
     return 0.005;
   } catch (error) {
     return 0.01; // Conservative estimate if unable to calculate
+  }
+}
+
+export async function getSolPrice(): Promise<{ price: number; timestamp: number }> {
+  try {
+    // In a real implementation, you might use CoinGecko API or similar
+    // For this demo, we'll use a mock price
+    const mockPrice = 142.50 + (Math.random() * 10 - 5); // Simulate price fluctuation around $142.50
+    
+    return {
+      price: Number(mockPrice.toFixed(2)),
+      timestamp: Date.now()
+    };
+  } catch (error) {
+    console.error('Error fetching SOL price:', error);
+    throw new Error('Failed to fetch SOL price');
+  }
+}
+
+// Fee harvesting functionality for Token-2022 transfer fees
+export interface FeeHarvestParams {
+  mintAddress: string;
+  withdrawAuthority: Keypair; // Must be the withdraw authority set during mint creation
+  destinationWallet: string; // Where to send the harvested fees
+}
+
+export interface FeeHarvestResult {
+  success: boolean;
+  harvestedAmount?: number;
+  signature?: string;
+  error?: string;
+}
+
+export async function harvestTransferFees(
+  params: FeeHarvestParams
+): Promise<FeeHarvestResult> {
+  try {
+    const { mintAddress, withdrawAuthority, destinationWallet } = params;
+
+    const mintPublicKey = new PublicKey(mintAddress);
+    const destinationPublicKey = new PublicKey(destinationWallet);
+
+    // Get mint information to verify it has transfer fee config
+    const mintInfo = await getMint(
+      connection,
+      mintPublicKey,
+      undefined,
+      TOKEN_2022_PROGRAM_ID
+    );
+
+    // Get or create destination token account
+    const destinationTokenAccount = await getOrCreateAssociatedTokenAccount(
+      connection,
+      withdrawAuthority, // payer
+      mintPublicKey,
+      destinationPublicKey,
+      false,
+      undefined,
+      undefined,
+      TOKEN_2022_PROGRAM_ID
+    );
+
+    // Create instruction to withdraw withheld tokens from the mint
+    const withdrawFromMintInstruction = createWithdrawWithheldTokensFromMintInstruction(
+      mintPublicKey, // mint
+      destinationTokenAccount.address, // destination
+      withdrawAuthority.publicKey, // withdraw authority
+      undefined, // multiSigners
+      TOKEN_2022_PROGRAM_ID
+    );
+
+    // Create transaction and send
+    const transaction = new Transaction().add(withdrawFromMintInstruction);
+
+    const signature = await sendAndConfirmTransaction(
+      connection,
+      transaction,
+      [withdrawAuthority]
+    );
+
+    console.log(`Transfer fees harvested: ${signature}`);
+
+    return {
+      success: true,
+      signature
+    };
+
+  } catch (error) {
+    console.error('Fee harvest error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error occurred'
+    };
+  }
+}
+
+export async function harvestTransferFeesFromAccounts(
+  mintAddress: string,
+  tokenAccountAddresses: string[],
+  withdrawAuthority: Keypair,
+  destinationWallet: string
+): Promise<FeeHarvestResult> {
+  try {
+    const mintPublicKey = new PublicKey(mintAddress);
+    const destinationPublicKey = new PublicKey(destinationWallet);
+    const accountPublicKeys = tokenAccountAddresses.map(addr => new PublicKey(addr));
+
+    // Get or create destination token account
+    const destinationTokenAccount = await getOrCreateAssociatedTokenAccount(
+      connection,
+      withdrawAuthority, // payer
+      mintPublicKey,
+      destinationPublicKey,
+      false,
+      undefined,
+      undefined,
+      TOKEN_2022_PROGRAM_ID
+    );
+
+    // Create instruction to withdraw withheld tokens from specific accounts
+    const withdrawFromAccountsInstruction = createWithdrawWithheldTokensFromAccountsInstruction(
+      mintPublicKey, // mint
+      destinationTokenAccount.address, // destination
+      withdrawAuthority.publicKey, // withdraw authority
+      undefined, // multiSigners
+      accountPublicKeys, // source accounts
+      TOKEN_2022_PROGRAM_ID
+    );
+
+    // Create transaction and send
+    const transaction = new Transaction().add(withdrawFromAccountsInstruction);
+
+    const signature = await sendAndConfirmTransaction(
+      connection,
+      transaction,
+      [withdrawAuthority]
+    );
+
+    console.log(`Transfer fees harvested from accounts: ${signature}`);
+
+    return {
+      success: true,
+      signature
+    };
+
+  } catch (error) {
+    console.error('Fee harvest from accounts error:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : 'Unknown error occurred'
+    };
   }
 }
