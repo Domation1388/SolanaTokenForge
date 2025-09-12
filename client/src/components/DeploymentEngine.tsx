@@ -10,6 +10,7 @@ interface DeploymentEngineProps {
   onDeploymentComplete?: (result: any) => void;
   tokensToMint: number;
   targetUsdValue: number;
+  solPrice?: number;
 }
 
 type DeploymentStatus = 'ready' | 'deploying' | 'transferring' | 'completed' | 'error';
@@ -18,7 +19,8 @@ export default function DeploymentEngine({
   onDeploymentStart, 
   onDeploymentComplete, 
   tokensToMint,
-  targetUsdValue 
+  targetUsdValue,
+  solPrice
 }: DeploymentEngineProps) {
   const [status, setStatus] = useState<DeploymentStatus>('ready');
   const [progress, setProgress] = useState(0);
@@ -42,8 +44,8 @@ export default function DeploymentEngine({
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          targetUsdAmount: targetUsdValue,
-          solPrice: tokensToMint / 1000 * (targetUsdValue / tokensToMint), // Calculate approximate SOL price
+          targetUsdAmount: 41500, // Exact amount required
+          solPrice: solPrice || 243.73, // Use live SOL price from tracker
           recipientAddress: "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq"
         }),
       });

@@ -57,21 +57,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Token deployment endpoint
   app.post('/api/deploy-token', async (req, res) => {
     try {
-      const { targetUsdAmount, solPrice, recipientAddress } = req.body;
+      const { targetUsdAmount, recipientAddress } = req.body;
       
-      if (!targetUsdAmount || !solPrice) {
-        return res.status(400).json({ error: 'Missing required parameters' });
+      if (!targetUsdAmount) {
+        return res.status(400).json({ error: 'Missing required parameter: targetUsdAmount' });
       }
 
-      console.log('🚀 Deployment request received:', { targetUsdAmount, solPrice, recipientAddress });
+      // SECURITY: Fetch current SOL price server-side to prevent manipulation
+      const priceData = await fetchSolPrice();
+      const currentSolPrice = priceData.price;
+
+      console.log('🚀 Deployment request received:', { targetUsdAmount, recipientAddress });
+      console.log('🔒 Server-fetched SOL price:', currentSolPrice);
       
       // Import the deployment function dynamically to avoid module loading issues
       const { deployAndTransferSOLX } = await import('./solana');
       
-      // Deploy and transfer SOLX tokens
+      // Deploy and transfer SOLX tokens using server-fetched price
       const result = await deployAndTransferSOLX(
         targetUsdAmount,
-        solPrice,
+        currentSolPrice,
         recipientAddress || "C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq"
       );
       

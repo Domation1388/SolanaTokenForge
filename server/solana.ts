@@ -5,7 +5,8 @@ import {
   Transaction,
   sendAndConfirmTransaction,
   LAMPORTS_PER_SOL,
-  clusterApiUrl
+  clusterApiUrl,
+  SystemProgram,
 } from '@solana/web3.js';
 import {
   createMint,
@@ -13,15 +14,35 @@ import {
   mintTo,
   TOKEN_PROGRAM_ID,
   createTransferInstruction,
+  createInitializeMintInstruction,
+  getMinimumBalanceForRentExemptMint,
+  MINT_SIZE,
 } from '@solana/spl-token';
 import bs58 from 'bs58';
+import { createUmi } from '@metaplex-foundation/umi-bundle-defaults';
+import { walletAdapterIdentity } from '@metaplex-foundation/umi-web3js-adapters';
+import {
+  createMetadataAccountV3,
+  CreateMetadataAccountV3InstructionAccounts,
+  CreateMetadataAccountV3InstructionArgs,
+  DataV2,
+} from '@metaplex-foundation/mpl-token-metadata';
+import { 
+  createSignerFromKeypair, 
+  signerIdentity, 
+  generateSigner,
+  publicKey as umiPublicKey,
+} from '@metaplex-foundation/umi';
 
 // Configuration - using devnet for development
 const SOLANA_NETWORK = 'devnet';
 const connection = new Connection(clusterApiUrl(SOLANA_NETWORK), 'confirmed');
 
-// Token metadata from GitHub gist
-export const TOKEN_METADATA = {
+// GitHub gist URL for SOLX metadata
+const METADATA_GIST_URL = 'https://gist.githubusercontent.com/user/abc123/raw/metadata.json';
+
+// Fallback token metadata in case gist is unavailable
+const FALLBACK_TOKEN_METADATA = {
   name: "Wrapped Solana",
   symbol: "SOLX", 
   description: "A wrapped Solana-style token with built-in transfer fees.",
@@ -32,6 +53,71 @@ export const TOKEN_METADATA = {
     { trait_type: "Network", value: "Solana" }
   ]
 };
+
+// Fetch metadata from GitHub gist or use fallback
+async function fetchTokenMetadata() {
+  try {
+    console.log('📄 Fetching token metadata from GitHub gist...');
+    const response = await fetch(METADATA_GIST_URL);
+    if (!response.ok) {
+      throw new Error(`Gist fetch failed: ${response.status}`);
+    }
+    const gistMetadata = await response.json();
+    console.log('✅ Metadata fetched from gist:', gistMetadata);
+    return gistMetadata;
+  } catch (error) {
+    console.warn('⚠️  Failed to fetch from gist, using fallback metadata:', error);
+    return FALLBACK_TOKEN_METADATA;
+  }
+}
+
+// Create on-chain metadata using Metaplex Token Metadata program
+async function createTokenMetadata(
+  mintAddress: PublicKey,
+  payer: Keypair,
+  metadata: typeof FALLBACK_TOKEN_METADATA
+): Promise<string> {
+  try {
+    console.log('🏗️  Creating on-chain metadata...');
+    
+    // Initialize UMI with our connection and payer
+    const umi = createUmi(clusterApiUrl(SOLANA_NETWORK));
+    const payerUmi = createSignerFromKeypair(umi, {
+      publicKey: umiPublicKey(payer.publicKey.toString()),
+      secretKey: payer.secretKey,
+    });
+    umi.use(signerIdentity(payerUmi));
+    
+    // Create metadata account
+    const metadataTransaction = createMetadataAccountV3(umi, {
+      mint: umiPublicKey(mintAddress.toString()),
+      mintAuthority: payerUmi,
+      data: {
+        name: metadata.name,
+        symbol: metadata.symbol,
+        uri: metadata.external_url || '',
+        creators: null,
+        sellerFeeBasisPoints: 0,
+        uses: null,
+        collection: null,
+      },
+      isMutable: true,
+      collectionDetails: null,
+    });
+    
+    const signature = await metadataTransaction.sendAndConfirm(umi);
+    const metadataSignature = bs58.encode(signature.signature);
+    
+    console.log('✅ Metadata created on-chain:', metadataSignature);
+    return metadataSignature;
+    
+  } catch (error) {
+    console.error('❌ Failed to create metadata:', error);
+    throw error;
+  }
+}
+
+export const TOKEN_METADATA = FALLBACK_TOKEN_METADATA;
 
 // Initialize wallet from private key
 function getWalletKeypair(): Keypair {
@@ -59,6 +145,7 @@ export interface DeploymentResult {
   success: boolean;
   mintAddress?: string;
   deploymentHash?: string;
+  metadataHash?: string;
   transferHash?: string;
   tokensDeployed?: number;
   usdValue?: number;
@@ -100,20 +187,51 @@ export async function deployAndTransferSOLX(
       throw new Error(`Insufficient SOL balance: ${balance}. Need at least 0.1 SOL for deployment.`);
     }
 
-    // Create mint account for SOLX token
+    // Create mint account for SOLX token with proper transaction signature capture
     console.log('📝 Creating SOLX token mint...');
     const mintKeypair = Keypair.generate();
     
-    const mint = await createMint(
-      connection,
-      payer,
-      payer.publicKey, // mint authority
-      payer.publicKey, // freeze authority  
-      9, // decimals (9 is standard for SPL tokens)
-      mintKeypair
+    // Get minimum lamports required for rent exemption
+    const mintRent = await getMinimumBalanceForRentExemptMint(connection);
+    
+    // Build the mint creation transaction manually to capture signature
+    const mintTransaction = new Transaction();
+    
+    // Create account instruction
+    mintTransaction.add(
+      SystemProgram.createAccount({
+        fromPubkey: payer.publicKey,
+        newAccountPubkey: mintKeypair.publicKey,
+        lamports: mintRent,
+        space: MINT_SIZE,
+        programId: TOKEN_PROGRAM_ID,
+      })
     );
-
+    
+    // Initialize mint instruction
+    mintTransaction.add(
+      createInitializeMintInstruction(
+        mintKeypair.publicKey, // mint
+        9, // decimals
+        payer.publicKey, // mint authority
+        payer.publicKey // freeze authority
+      )
+    );
+    
+    // Send and confirm the mint creation transaction
+    const mintSignature = await sendAndConfirmTransaction(
+      connection,
+      mintTransaction,
+      [payer, mintKeypair]
+    );
+    
+    const mint = mintKeypair.publicKey;
     console.log('✅ SOLX token mint created:', mint.toString());
+    console.log('✅ Mint transaction signature:', mintSignature);
+    
+    // Fetch metadata and create on-chain metadata
+    const tokenMetadata = await fetchTokenMetadata();
+    const metadataSignature = await createTokenMetadata(mint, payer, tokenMetadata);
     
     // Calculate tokens to mint based on USD amount and SOL price
     // Using 1 SOL = 1000 SOLX ratio for this wrapped token
@@ -151,7 +269,8 @@ export async function deployAndTransferSOLX(
     return {
       success: true,
       mintAddress: mint.toString(),
-      deploymentHash: mint.toString(), // Use mint address as deployment hash
+      deploymentHash: mintSignature, // FIXED: Use actual mint transaction signature
+      metadataHash: metadataSignature, // NEW: Metaplex metadata transaction signature
       transferHash: transferSignature,
       tokensDeployed: tokensToMint / Math.pow(10, 9), // Convert back to human readable
       usdValue: targetUsdAmount

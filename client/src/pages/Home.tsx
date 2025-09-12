@@ -114,6 +114,8 @@ export default function Home() {
             <DeploymentEngine
               tokensToMint={tokensToMint}
               targetUsdValue={targetUsdAmount}
+              solPrice={solPrice}
+              onDeploymentStart={() => setTransactions([])}
               onDeploymentComplete={handleDeploymentComplete}
             />
           </div>
