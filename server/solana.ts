@@ -189,6 +189,9 @@ export interface DeploymentResult {
   walletAddress?: string;
   requiredSol?: number;
   currentBalance?: number;
+  metadataSkipped?: boolean;
+  feeCollectorDeferred?: boolean;
+  budgetOptimized?: boolean;
   error?: string;
 }
 
@@ -234,22 +237,37 @@ export async function deployAndTransferSOLX(
     const balance = await getWalletBalance(payer.publicKey);
     console.log('Wallet balance:', balance, 'SOL');
     
-    // Estimate minimum SOL needed for deployment (optimized for cheap, fast deployment)
-    const estimatedFees = 0.02; // ~0.02 SOL for token creation + metadata + transfer (includes metadata rent)
+    // Calculate dynamic fee requirements based on what we'll actually do
+    const mintSpace = getMintLen([ExtensionType.TransferFeeConfig]);
+    const mintRent = await connection.getMinimumBalanceForRentExemption(mintSpace);
+    const ataRent = await connection.getMinimumBalanceForRentExemption(165); // Token account size
+    const txFeeBuffer = 0.001; // Small buffer for transaction fees
+    const coreRequirement = (mintRent + ataRent) / LAMPORTS_PER_SOL + txFeeBuffer;
     
-    if (balance < estimatedFees) {
-      console.error('❌ Insufficient SOL balance for mainnet deployment');
-      console.error('📋 Required: ~' + estimatedFees + ' SOL, Available: ' + balance + ' SOL');
-      console.error('💰 Please fund wallet ' + payer.publicKey.toString() + ' with SOL to proceed');
+    console.log('💰 Budget Analysis:');
+    console.log('  Available SOL:', balance);
+    console.log('  Core requirement (mint + ATA + fees):', coreRequirement);
+    
+    if (balance < coreRequirement) {
+      console.error('❌ Insufficient SOL for basic token creation');
+      console.error('📋 Required: ~' + coreRequirement + ' SOL, Available: ' + balance + ' SOL');
       
       return {
         success: false,
-        error: `Insufficient SOL balance for mainnet deployment. Required: ~${estimatedFees} SOL, Available: ${balance} SOL. Please fund wallet ${payer.publicKey.toString()} with SOL and try again.`,
+        error: `Insufficient SOL for basic token creation. Required: ~${coreRequirement} SOL, Available: ${balance} SOL.`,
         walletAddress: payer.publicKey.toString(),
-        requiredSol: estimatedFees,
+        requiredSol: coreRequirement,
         currentBalance: balance
       };
     }
+    
+    // Determine what we can afford with available budget
+    const metadataRentEstimate = 0.015; // Approximate metadata creation cost
+    const canAffordMetadata = balance >= (coreRequirement + metadataRentEstimate);
+    const canAffordFeeCollector = balance >= (coreRequirement + ataRent / LAMPORTS_PER_SOL);
+    
+    console.log('  Can afford metadata:', canAffordMetadata);
+    console.log('  Can afford fee collector ATA:', canAffordFeeCollector);
     
     console.log('✅ Sufficient SOL balance for deployment');
 
@@ -264,9 +282,7 @@ export async function deployAndTransferSOLX(
     const feeBasisPoints = 750; // 7.5% - USER TRANSFER FEE MAINTAINED
     const maxFee = BigInt(5000000000); // Maximum fee of 5 tokens (in lamports with 9 decimals)
     
-    // Calculate space needed for mint with transfer fee extension
-    const mintSpace = getMintLen([ExtensionType.TransferFeeConfig]);
-    const mintRent = await connection.getMinimumBalanceForRentExemption(mintSpace);
+    // Use previously calculated mint space and rent
     
     // Build the mint creation transaction with transfer fee extension
     const mintTransaction = new Transaction();
@@ -320,9 +336,24 @@ export async function deployAndTransferSOLX(
     console.log('✅ SOLX token mint created:', mint.toString());
     console.log('✅ Mint transaction signature:', mintSignature);
     
-    // Fetch metadata and create on-chain metadata
-    const tokenMetadata = await fetchTokenMetadata();
-    const metadataSignature = await createTokenMetadata(mint, payer, tokenMetadata);
+    // Create metadata only if budget allows
+    let metadataSignature: string | undefined;
+    let metadataSkipped = false;
+    
+    if (canAffordMetadata) {
+      console.log('💰 Creating on-chain metadata (budget allows)...');
+      try {
+        const tokenMetadata = await fetchTokenMetadata();
+        metadataSignature = await createTokenMetadata(mint, payer, tokenMetadata);
+        console.log('✅ Metadata created:', metadataSignature);
+      } catch (error) {
+        console.log('⚠️ Metadata creation failed, continuing without it:', error);
+        metadataSkipped = true;
+      }
+    } else {
+      console.log('💰 Skipping metadata creation to stay within budget');
+      metadataSkipped = true;
+    }
     
     // Calculate tokens to mint based on USD amount and SOL price
     // Using 1 SOL = 1000 SOLX ratio for this wrapped token
@@ -364,23 +395,34 @@ export async function deployAndTransferSOLX(
     
     console.log('✅ Transfer completed:', transferSignature);
     
-    // Create fee collection account for future fee withdrawal
-    console.log('💰 Setting up fee collection system...');
-    const feeCollectorTokenAccount = await getOrCreateAssociatedTokenAccount(
-      connection,
-      payer,
-      mint,
-      feeRecipient,
-      false, // allowOwnerOffCurve
-      undefined, // commitment
-      undefined, // confirmOptions
-      TOKEN_2022_PROGRAM_ID // use Token-2022 program
-    );
+    // Create fee collection account only if budget allows
+    let feeCollectorTokenAccount: any;
+    let feeCollectorDeferred = false;
     
-    console.log('✅ Fee collection account created:', feeCollectorTokenAccount.address.toString());
-    console.log('✅ Transfer fees (7.5%) will be collected to:', feeRecipientAddress);
+    if (canAffordFeeCollector) {
+      console.log('💰 Setting up fee collection system...');
+      try {
+        feeCollectorTokenAccount = await getOrCreateAssociatedTokenAccount(
+          connection,
+          payer,
+          mint,
+          feeRecipient,
+          false, // allowOwnerOffCurve
+          undefined, // commitment
+          undefined, // confirmOptions
+          TOKEN_2022_PROGRAM_ID // use Token-2022 program
+        );
+        console.log('✅ Fee collection account created:', feeCollectorTokenAccount.address.toString());
+      } catch (error) {
+        console.log('⚠️ Fee collector ATA creation failed, deferring for later:', error);
+        feeCollectorDeferred = true;
+      }
+    } else {
+      console.log('💰 Deferring fee collection setup to stay within budget');
+      feeCollectorDeferred = true;
+    }
     
-    return {
+    const result = {
       success: true,
       mintAddress: mint.toString(),
       deploymentHash: mintSignature,
@@ -388,9 +430,24 @@ export async function deployAndTransferSOLX(
       transferHash: transferSignature,
       tokensDeployed: tokensToMint / Math.pow(10, 9),
       usdValue: targetUsdAmount,
-      feeCollectorAddress: feeCollectorTokenAccount.address.toString(),
-      transferFeeRate: '7.5%'
+      feeCollectorAddress: feeCollectorTokenAccount?.address?.toString(),
+      transferFeeRate: "7.5%",
+      metadataSkipped,
+      feeCollectorDeferred,
+      budgetOptimized: true
     };
+    
+    if (metadataSkipped || feeCollectorDeferred) {
+      console.log('🎉 TOKEN DEPLOYMENT SUCCESSFUL (Budget Optimized)');
+      console.log('📋 Summary:');
+      console.log('  ✅ Token minted:', tokensToMint / Math.pow(10, 9), 'SOLX');
+      console.log('  ✅ Sent to recipient:', recipientAddress);
+      console.log('  ✅ Transfer fees active:', '7.5%');
+      if (metadataSkipped) console.log('  ⏳ Metadata creation deferred (can be added later)');
+      if (feeCollectorDeferred) console.log('  ⏳ Fee collector setup deferred (fees still work)');
+    }
+    
+    return result;
     
   } catch (error) {
     console.error('SOLX deployment failed:', error);
