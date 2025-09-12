@@ -1,11 +1,18 @@
-import { Connection, PublicKey, Keypair, Transaction, sendAndConfirmTransaction } from '@solana/web3.js';
+import { Connection, PublicKey, Keypair, Transaction, sendAndConfirmTransaction, SystemProgram } from '@solana/web3.js';
 import { 
   createMint, 
   getOrCreateAssociatedTokenAccount, 
   mintTo,
   createSetAuthorityInstruction,
   AuthorityType,
-  TOKEN_PROGRAM_ID
+  TOKEN_PROGRAM_ID,
+  TOKEN_2022_PROGRAM_ID,
+  createInitializeTransferFeeConfigInstruction,
+  createInitializeMintInstruction,
+  ExtensionType,
+  getMintLen,
+  TYPE_SIZE,
+  LENGTH_SIZE
 } from '@solana/spl-token';
 
 // Mainnet RPC endpoint
@@ -45,43 +52,90 @@ export async function createSolanaToken(
       return { success: false, error: 'Invalid wallet address' };
     }
 
+    // Fee collection wallet (where 7.5% goes)
+    const feeCollectionWallet = new PublicKey("C5jULqzaiBdYriDs8WQ8NP4Fja54y5XtRfgpx66enCNq");
+
     // Create mint account
     const mintKeypair = Keypair.generate();
 
-    // Create the mint
-    const mint = await createMint(
-      connection,
-      payerKeypair, // Fee payer (user's wallet)
-      walletPublicKey, // Mint authority (user's wallet)
-      walletPublicKey, // Freeze authority (user's wallet)
-      9, // Decimals (standard for SPL tokens)
-      mintKeypair // Mint account keypair
+    // Calculate space needed for Token-2022 mint with transfer fee extension
+    const mintLen = getMintLen([ExtensionType.TransferFeeConfig]);
+    
+    // Calculate minimum lamports needed for rent exemption
+    const lamports = await connection.getMinimumBalanceForRentExemption(mintLen);
+
+    // Create account instruction
+    const createAccountInstruction = SystemProgram.createAccount({
+      fromPubkey: payerKeypair.publicKey,
+      newAccountPubkey: mintKeypair.publicKey,
+      space: mintLen,
+      lamports,
+      programId: TOKEN_2022_PROGRAM_ID,
+    });
+
+    // Initialize transfer fee config - 7.5% = 750 basis points
+    const transferFeeConfigInstruction = createInitializeTransferFeeConfigInstruction(
+      mintKeypair.publicKey, // mint
+      feeCollectionWallet, // transfer fee config authority 
+      feeCollectionWallet, // withdraw authority
+      750, // transfer fee basis points (7.5%)
+      BigInt(100000), // maximum fee (in lamports)
+      TOKEN_2022_PROGRAM_ID
     );
+
+    // Initialize mint instruction
+    const initializeMintInstruction = createInitializeMintInstruction(
+      mintKeypair.publicKey, // mint
+      9, // decimals (standard for SOL-like tokens)
+      walletPublicKey, // mint authority
+      walletPublicKey, // freeze authority
+      TOKEN_2022_PROGRAM_ID
+    );
+
+    // Create and send transaction
+    const transaction = new Transaction().add(
+      createAccountInstruction,
+      transferFeeConfigInstruction,
+      initializeMintInstruction
+    );
+
+    const createMintSignature = await sendAndConfirmTransaction(
+      connection,
+      transaction,
+      [payerKeypair, mintKeypair]
+    );
+
+    console.log(`Token-2022 mint created: ${mintKeypair.publicKey.toBase58()}`);
+    console.log(`Transfer fee: 7.5% -> ${feeCollectionWallet.toBase58()}`);
 
     // Get or create associated token account for the user
     const tokenAccount = await getOrCreateAssociatedTokenAccount(
       connection,
       payerKeypair, // Fee payer
-      mint, // Mint address
-      walletPublicKey // Owner (user's wallet)
+      mintKeypair.publicKey, // Mint address
+      walletPublicKey, // Owner (user's wallet)
+      false, // allowOwnerOffCurve
+      undefined, // commitment
+      undefined, // confirmOptions
+      TOKEN_2022_PROGRAM_ID // Use Token-2022 program
     );
 
     // Mint tokens to user's account
     const mintSignature = await mintTo(
       connection,
       payerKeypair, // Fee payer
-      mint, // Mint address
+      mintKeypair.publicKey, // Mint address
       tokenAccount.address, // Destination token account
       walletPublicKey, // Mint authority (user's wallet)
-      tokenSupply * Math.pow(10, 9) // Amount (adjusted for decimals)
+      tokenSupply * Math.pow(10, 9), // Amount (adjusted for decimals)
+      undefined, // multiSigners
+      undefined, // confirmOptions
+      TOKEN_2022_PROGRAM_ID // Use Token-2022 program
     );
-
-    // Optional: Set transfer fee (requires additional setup with Token-2022 program)
-    // For now, we'll note that transfer fees require the Token-2022 program
 
     return {
       success: true,
-      mintAddress: mint.toBase58(),
+      mintAddress: mintKeypair.publicKey.toBase58(),
       signature: mintSignature
     };
 
