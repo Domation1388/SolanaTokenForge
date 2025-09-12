@@ -34,7 +34,7 @@ export async function createSolanaToken(
 ): Promise<TokenCreationResult> {
   try {
     const { walletAddress, tokenSymbol, tokenSupply, transferFeePercent } = params;
-    
+
     // Validate wallet address
     let walletPublicKey: PublicKey;
     try {
@@ -45,7 +45,7 @@ export async function createSolanaToken(
 
     // Create mint account
     const mintKeypair = Keypair.generate();
-    
+
     // Create the mint
     const mint = await createMint(
       connection,
@@ -76,7 +76,7 @@ export async function createSolanaToken(
 
     // Optional: Set transfer fee (requires additional setup with Token-2022 program)
     // For now, we'll note that transfer fees require the Token-2022 program
-    
+
     return {
       success: true,
       mintAddress: mint.toBase58(),

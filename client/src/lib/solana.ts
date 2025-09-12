@@ -1,4 +1,3 @@
-
 import { Connection, PublicKey, Transaction, SystemProgram, Keypair } from '@solana/web3.js';
 import { 
   createMint, 
@@ -8,9 +7,11 @@ import {
   ASSOCIATED_TOKEN_PROGRAM_ID
 } from '@solana/spl-token';
 
-// Mainnet RPC endpoint
-const MAINNET_RPC = 'https://api.mainnet-beta.solana.com';
-const connection = new Connection(MAINNET_RPC, 'confirmed');
+// MAINNET ONLY - Force mainnet-beta for all environments
+export const connection = new Connection(
+  clusterApiUrl('mainnet-beta'),
+  'confirmed'
+);
 
 export interface TokenCreationParams {
   tokenName: string;
@@ -43,22 +44,22 @@ export async function createTokenOnMainnet(
     // Check SOL balance
     const balance = await connection.getBalance(userPublicKey);
     const solBalance = balance / 1e9; // Convert lamports to SOL
-    
+
     if (solBalance < 0.01) {
       throw new Error(`Insufficient SOL balance. You need at least 0.01 SOL for token creation. Current balance: ${solBalance.toFixed(4)} SOL`);
     }
 
     // Generate mint keypair
     const mintKeypair = Keypair.generate();
-    
+
     console.log('Creating token with mint address:', mintKeypair.publicKey.toBase58());
 
     // Create mint account transaction
     const transaction = new Transaction();
-    
+
     // Add create mint instruction
     const lamports = await connection.getMinimumBalanceForRentExemption(82);
-    
+
     transaction.add(
       SystemProgram.createAccount({
         fromPubkey: userPublicKey,
@@ -71,10 +72,10 @@ export async function createTokenOnMainnet(
 
     // Sign transaction with mint keypair
     transaction.partialSign(mintKeypair);
-    
+
     // Send transaction through wallet
     const signature = await wallet.sendTransaction(transaction, connection);
-    
+
     // Wait for confirmation
     await connection.confirmTransaction(signature, 'confirmed');
 
