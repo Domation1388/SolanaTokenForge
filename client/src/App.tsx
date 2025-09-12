@@ -69,58 +69,71 @@ function SolanaTokenCreator() {
     setTokenAddresses([]);
   };
 
-  const handleCreateToken = (config: TokenConfig) => {
+  const handleCreateToken = async (config: TokenConfig) => {
     console.log('Creating token with configuration:', config);
     setCurrentStep(2);
 
-    // Mock token creation process
-    const newTransactions: Transaction[] = [
-      {
-        id: Date.now().toString(),
-        type: 'token-creation',
-        status: 'pending',
-        timestamp: new Date(),
-        details: `Creating ${config.name} (${config.symbol}) token with ${config.supply} supply`
-      }
-    ];
+    try {
+      const { apiClient } = await import('./lib/api');
+      
+      // Create token creation record
+      const tokenCreationData = {
+        walletAddress: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', // TODO: Use actual connected wallet
+        tokenName: config.name,
+        tokenSymbol: config.symbol,
+        tokenSupply: config.supply,
+        transferFee: config.transferFee,
+        metadataUri: config.metadataUri,
+        solPrice: priceCalculation?.solPrice,
+        usdValue: priceCalculation?.usdValue
+      };
 
-    setTransactions(newTransactions);
+      const response = await apiClient.createToken(tokenCreationData);
+      console.log('Token creation started:', response);
 
-    // Simulate transaction completion
-    setTimeout(() => {
-      const updatedTransactions = newTransactions.map(tx => ({
-        ...tx,
-        status: 'confirmed' as const,
-        signature: '5J4kVZEsEsKkqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKq'
-      }));
-      setTransactions(updatedTransactions);
+      // Fetch initial transactions
+      const fetchTransactions = async () => {
+        try {
+          const apiTransactions = await apiClient.getTransactions(response.tokenCreation.id);
+          const mappedTransactions: Transaction[] = apiTransactions.map(tx => ({
+            id: tx.id,
+            type: tx.type,
+            status: tx.status,
+            signature: tx.signature,
+            timestamp: new Date(tx.timestamp),
+            details: tx.details,
+            error: tx.error
+          }));
+          setTransactions(mappedTransactions);
+        } catch (error) {
+          console.error('Error fetching transactions:', error);
+        }
+      };
+
+      await fetchTransactions();
       setCurrentStep(3);
 
-      // Add metadata transaction
-      setTimeout(() => {
-        const metadataTransaction: Transaction = {
-          id: (Date.now() + 1).toString(),
-          type: 'metadata-update',
-          status: 'confirmed',
-          signature: '3H2kVZEsEsKkqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKqGqKq',
-          timestamp: new Date(),
-          details: `Updated metadata and set ${config.transferFee}% transfer fee`
-        };
-        setTransactions(prev => [...prev, metadataTransaction]);
+      // Simulate the token creation process
+      try {
+        const simulationResult = await apiClient.simulateTokenCreation(response.tokenCreation.id);
+        console.log('Token creation simulated:', simulationResult);
+
+        // Fetch updated transactions
+        await fetchTransactions();
         setCurrentStep(4);
 
-        // Add token addresses
+        // Create token addresses
         const addresses: TokenAddress[] = [
           {
             type: 'mint',
-            address: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+            address: simulationResult.mintAddress,
             label: 'Token Mint Address',
             description: `Main address for your ${config.symbol} token - use this to import into Phantom wallet`,
             symbol: config.symbol
           },
           {
             type: 'account',
-            address: '9yKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgBvF',
+            address: simulationResult.accountAddress,
             label: 'Token Account',
             description: 'Your personal token account holding the minted tokens',
             balance: config.supply,
@@ -129,8 +142,25 @@ function SolanaTokenCreator() {
         ];
         setTokenAddresses(addresses);
         setCurrentStep(5);
-      }, 2000);
-    }, 3000);
+
+      } catch (error) {
+        console.error('Error during token simulation:', error);
+        setCurrentStep(3); // Stay at creation step if simulation fails
+      }
+
+    } catch (error) {
+      console.error('Error creating token:', error);
+      // Handle error state
+      const errorTransaction: Transaction = {
+        id: Date.now().toString(),
+        type: 'token-creation',
+        status: 'failed',
+        timestamp: new Date(),
+        details: `Failed to create ${config.name} (${config.symbol}) token`,
+        error: error instanceof Error ? error.message : 'Unknown error occurred'
+      };
+      setTransactions([errorTransaction]);
+    }
   };
 
   const handlePriceCalculationUpdate = (calculation: PriceCalculation) => {

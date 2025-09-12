@@ -26,21 +26,20 @@ export default function PriceCalculator({ onCalculationUpdate }: PriceCalculator
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const { toast } = useToast();
 
-  // TODO: Remove mock functionality - integrate with real CoinGecko API
   const fetchSolPrice = async () => {
     setIsLoading(true);
     console.log('Fetching SOL price from CoinGecko...');
     
     try {
-      // Mock API call - replace with real fetch
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      const mockPrice = 98.45 + (Math.random() - 0.5) * 10; // Mock price around $98
-      setSolPrice(mockPrice);
-      setLastUpdated(new Date());
+      const { apiClient } = await import('@/lib/api');
+      const priceData = await apiClient.fetchSolPrice();
+      
+      setSolPrice(priceData.price);
+      setLastUpdated(new Date(priceData.timestamp));
       
       toast({
         title: "Price Updated",
-        description: `SOL price: $${mockPrice.toFixed(2)}`,
+        description: `SOL price: $${priceData.price.toFixed(2)} (${priceData.source})`,
       });
     } catch (error) {
       console.error('Failed to fetch SOL price:', error);
