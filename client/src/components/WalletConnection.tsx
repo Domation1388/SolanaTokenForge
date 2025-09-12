@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Copy, Wallet, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Copy, Wallet, AlertCircle, CheckCircle2, Download } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { useWallet } from '@/hooks/useWallet';
 
 interface WalletConnectionProps {
   onConnect?: () => void;
@@ -11,48 +11,30 @@ interface WalletConnectionProps {
 }
 
 export default function WalletConnection({ onConnect, onDisconnect }: WalletConnectionProps) {
-  const [isConnected, setIsConnected] = useState(false);
-  const [walletAddress, setWalletAddress] = useState('');
-  const [solBalance, setSolBalance] = useState(0);
+  const wallet = useWallet();
   const { toast } = useToast();
 
-  // TODO: Remove mock functionality - integrate with actual Phantom wallet
-  const handleConnect = () => {
-    console.log('Connecting to Phantom wallet...');
-    // Mock wallet connection
-    setIsConnected(true);
-    setWalletAddress('7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU');
-    setSolBalance(2.45);
+  const handleConnect = async () => {
+    await wallet.connect();
     onConnect?.();
-    
-    toast({
-      title: "Wallet Connected",
-      description: "Successfully connected to Phantom wallet",
-    });
   };
 
-  const handleDisconnect = () => {
-    console.log('Disconnecting wallet...');
-    setIsConnected(false);
-    setWalletAddress('');
-    setSolBalance(0);
+  const handleDisconnect = async () => {
+    await wallet.disconnect();
     onDisconnect?.();
-    
-    toast({
-      title: "Wallet Disconnected",
-      description: "Phantom wallet disconnected",
-    });
   };
 
   const copyAddress = () => {
-    navigator.clipboard.writeText(walletAddress);
-    toast({
-      title: "Address Copied",
-      description: "Wallet address copied to clipboard",
-    });
+    if (wallet.address) {
+      navigator.clipboard.writeText(wallet.address);
+      toast({
+        title: "Address Copied",
+        description: "Wallet address copied to clipboard",
+      });
+    }
   };
 
-  if (!isConnected) {
+  if (!wallet.isConnected) {
     return (
       <Card className="w-full">
         <CardHeader className="text-center">
@@ -67,15 +49,29 @@ export default function WalletConnection({ onConnect, onDisconnect }: WalletConn
           </p>
         </CardHeader>
         <CardContent className="text-center">
-          <Button 
-            onClick={handleConnect} 
-            size="lg"
-            className="w-full"
-            data-testid="button-connect-wallet"
-          >
-            <Wallet className="w-5 h-5 mr-2" />
-            Connect Phantom Wallet
-          </Button>
+          {wallet.isPhantomInstalled ? (
+            <Button 
+              onClick={handleConnect} 
+              size="lg"
+              className="w-full"
+              disabled={wallet.isConnecting}
+              data-testid="button-connect-wallet"
+            >
+              <Wallet className="w-5 h-5 mr-2" />
+              {wallet.isConnecting ? 'Connecting...' : 'Connect Phantom Wallet'}
+            </Button>
+          ) : (
+            <Button 
+              onClick={() => window.open('https://phantom.app/', '_blank')} 
+              size="lg"
+              className="w-full"
+              variant="secondary"
+              data-testid="button-install-phantom"
+            >
+              <Download className="w-5 h-5 mr-2" />
+              Install Phantom Wallet
+            </Button>
+          )}
           <p className="text-sm text-muted-foreground mt-4">
             Make sure you have at least 0.01 SOL for transaction fees
           </p>
@@ -118,7 +114,7 @@ export default function WalletConnection({ onConnect, onDisconnect }: WalletConn
               className="flex-1 px-3 py-2 bg-muted rounded-md text-sm font-mono"
               data-testid="text-wallet-address"
             >
-              {walletAddress.slice(0, 8)}...{walletAddress.slice(-8)}
+              {wallet.address ? `${wallet.address.slice(0, 8)}...${wallet.address.slice(-8)}` : ''}
             </code>
             <Button
               variant="outline"
@@ -137,9 +133,9 @@ export default function WalletConnection({ onConnect, onDisconnect }: WalletConn
           </label>
           <div className="flex items-center gap-2 mt-1">
             <span className="text-2xl font-bold" data-testid="text-sol-balance">
-              {solBalance.toFixed(3)} SOL
+              {wallet.balance.toFixed(3)} SOL
             </span>
-            {solBalance < 0.01 && (
+            {wallet.balance < 0.01 && (
               <div className="flex items-center gap-1 text-amber-500">
                 <AlertCircle className="w-4 h-4" />
                 <span className="text-sm">Low balance</span>

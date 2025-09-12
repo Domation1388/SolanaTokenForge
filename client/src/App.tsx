@@ -14,10 +14,11 @@ import TransactionStatus, { type Transaction } from "./components/TransactionSta
 import AddressDisplay, { type TokenAddress } from "./components/AddressDisplay";
 import ThemeToggle from "./components/ThemeToggle";
 import NotFound from "@/pages/not-found";
+import { useWallet } from './hooks/useWallet';
 import { Coins, Zap } from 'lucide-react';
 
 function SolanaTokenCreator() {
-  const [isWalletConnected, setIsWalletConnected] = useState(false);
+  const wallet = useWallet();
   const [currentStep, setCurrentStep] = useState(0);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [tokenAddresses, setTokenAddresses] = useState<TokenAddress[]>([]);
@@ -29,13 +30,13 @@ function SolanaTokenCreator() {
       id: 'wallet',
       title: 'Connect Wallet',
       description: 'Connect your Phantom wallet to proceed',
-      status: isWalletConnected ? 'completed' : 'pending'
+      status: wallet.isConnected ? 'completed' : 'pending'
     },
     {
       id: 'config',
       title: 'Configure Token',
       description: 'Set token name, symbol, and parameters',
-      status: isWalletConnected ? (currentStep > 1 ? 'completed' : currentStep === 1 ? 'in-progress' : 'pending') : 'pending'
+      status: wallet.isConnected ? (currentStep > 1 ? 'completed' : currentStep === 1 ? 'in-progress' : 'pending') : 'pending'
     },
     {
       id: 'create',
@@ -58,12 +59,10 @@ function SolanaTokenCreator() {
   ];
 
   const handleWalletConnect = () => {
-    setIsWalletConnected(true);
     setCurrentStep(1);
   };
 
   const handleWalletDisconnect = () => {
-    setIsWalletConnected(false);
     setCurrentStep(0);
     setTransactions([]);
     setTokenAddresses([]);
@@ -71,14 +70,21 @@ function SolanaTokenCreator() {
 
   const handleCreateToken = async (config: TokenConfig) => {
     console.log('Creating token with configuration:', config);
+    
+    // Validate wallet connection and address
+    if (!wallet.isConnected || !wallet.address) {
+      console.error('No wallet connected or wallet address missing');
+      return;
+    }
+    
     setCurrentStep(2);
 
     try {
       const { apiClient } = await import('./lib/api');
       
-      // Create token creation record
+      // Create token creation record with actual connected wallet
       const tokenCreationData = {
-        walletAddress: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU', // TODO: Use actual connected wallet
+        walletAddress: wallet.address,
         tokenName: config.name,
         tokenSymbol: config.symbol,
         tokenSupply: config.supply,
@@ -205,7 +211,7 @@ function SolanaTokenCreator() {
               onDisconnect={handleWalletDisconnect}
             />
 
-            {isWalletConnected && (
+            {wallet.isConnected && (
               <>
                 <PriceCalculator
                   onCalculationUpdate={handlePriceCalculationUpdate}
@@ -213,7 +219,7 @@ function SolanaTokenCreator() {
 
                 <TokenConfiguration
                   onCreateToken={handleCreateToken}
-                  disabled={!isWalletConnected}
+                  disabled={!wallet.isConnected}
                 />
 
                 {tokenAddresses.length > 0 && (

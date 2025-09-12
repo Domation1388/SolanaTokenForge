@@ -2,6 +2,7 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertTokenCreationSchema, insertTransactionSchema } from "@shared/schema";
+import { validateSolanaAddress } from "@shared/solanaValidation";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -56,6 +57,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const validatedData = insertTokenCreationSchema.parse(req.body);
       
+      // Validate Solana wallet address
+      const addressValidation = validateSolanaAddress(validatedData.walletAddress);
+      if (!addressValidation.valid) {
+        return res.status(400).json({
+          error: 'Invalid wallet address',
+          message: addressValidation.error
+        });
+      }
+      
       // Create token creation record
       const tokenCreation = await storage.createTokenCreation({
         ...validatedData,
@@ -105,12 +115,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching token creation:', error);
       res.status(500).json({
-        error: 'Failed to fetch token creation'
+        error: 'Failed to fetch token creation',
+        message: error instanceof Error ? error.message : 'Unknown error'
       });
     }
   });
 
-  // Get token creations by wallet address
+  // List token creations by wallet address
   app.get("/api/tokens/wallet/:address", async (req, res) => {
     try {
       const { address } = req.params;
@@ -118,9 +129,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       res.json(tokenCreations);
     } catch (error) {
-      console.error('Error fetching token creations for wallet:', error);
+      console.error('Error fetching token creations by wallet:', error);
       res.status(500).json({
-        error: 'Failed to fetch token creations'
+        error: 'Failed to fetch token creations',
+        message: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
+  // Update token creation
+  app.patch("/api/tokens/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      
+      const tokenCreation = await storage.updateTokenCreation(id, updates);
+      
+      if (!tokenCreation) {
+        return res.status(404).json({ error: 'Token creation not found' });
+      }
+      
+      res.json(tokenCreation);
+    } catch (error) {
+      console.error('Error updating token creation:', error);
+      res.status(500).json({
+        error: 'Failed to update token creation',
+        message: error instanceof Error ? error.message : 'Unknown error'
       });
     }
   });
@@ -135,42 +169,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching transactions:', error);
       res.status(500).json({
-        error: 'Failed to fetch transactions'
+        error: 'Failed to fetch transactions',
+        message: error instanceof Error ? error.message : 'Unknown error'
       });
     }
   });
 
-  // Update token creation status (for simulating Solana operations)
-  app.patch("/api/tokens/:id", async (req, res) => {
+  // Create a transaction
+  app.post("/api/transactions", async (req, res) => {
+    try {
+      const validatedData = insertTransactionSchema.parse(req.body);
+      
+      const transaction = await storage.createTransaction(validatedData);
+      
+      res.json({
+        success: true,
+        transaction
+      });
+    } catch (error) {
+      console.error('Error creating transaction:', error);
+      
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({
+          error: 'Validation error',
+          details: error.errors
+        });
+      }
+      
+      res.status(500).json({
+        error: 'Failed to create transaction',
+        message: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
+  // Update transaction
+  app.patch("/api/transactions/:id", async (req, res) => {
     try {
       const { id } = req.params;
       const updates = req.body;
       
-      // Validate updates
-      const allowedFields = ['status', 'mintAddress', 'accountAddress', 'completedAt'];
-      const filteredUpdates = Object.keys(updates)
-        .filter(key => allowedFields.includes(key))
-        .reduce((obj, key) => {
-          obj[key] = updates[key];
-          return obj;
-        }, {} as any);
-
-      const updatedTokenCreation = await storage.updateTokenCreation(id, filteredUpdates);
+      const transaction = await storage.updateTransaction(id, updates);
       
-      if (!updatedTokenCreation) {
-        return res.status(404).json({ error: 'Token creation not found' });
+      if (!transaction) {
+        return res.status(404).json({ error: 'Transaction not found' });
       }
       
-      res.json(updatedTokenCreation);
+      res.json(transaction);
     } catch (error) {
-      console.error('Error updating token creation:', error);
+      console.error('Error updating transaction:', error);
       res.status(500).json({
-        error: 'Failed to update token creation'
+        error: 'Failed to update transaction',
+        message: error instanceof Error ? error.message : 'Unknown error'
       });
     }
   });
 
-  // Simulate token creation process (mock Solana operations)
+  // Simulate token creation process
   app.post("/api/tokens/:id/simulate", async (req, res) => {
     try {
       const { id } = req.params;
@@ -180,36 +235,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: 'Token creation not found' });
       }
 
-      // Update status to creating
-      await storage.updateTokenCreation(id, { status: 'creating' });
-
-      // Create transaction records to simulate the process
+      // Simulate token creation steps
       const transactions = [
         {
           tokenCreationId: id,
           type: 'token-creation' as const,
           status: 'confirmed' as const,
-          signature: generateMockSignature(),
-          details: `Created ${tokenCreation.tokenName} token`
+          details: `Token ${tokenCreation.tokenName} created successfully`,
+          signature: `sim_${Math.random().toString(36).substring(2, 15)}`
         },
         {
           tokenCreationId: id,
           type: 'metadata-update' as const,
           status: 'confirmed' as const,
-          signature: generateMockSignature(),
-          details: `Updated metadata and set ${tokenCreation.transferFee}% transfer fee`
+          details: 'Token metadata updated',
+          signature: `sim_${Math.random().toString(36).substring(2, 15)}`
+        },
+        {
+          tokenCreationId: id,
+          type: 'fee-setting' as const,
+          status: 'confirmed' as const,
+          details: `Transfer fee set to ${tokenCreation.transferFee}%`,
+          signature: `sim_${Math.random().toString(36).substring(2, 15)}`
+        },
+        {
+          tokenCreationId: id,
+          type: 'minting' as const,
+          status: 'confirmed' as const,
+          details: `Minted ${tokenCreation.tokenSupply} tokens`,
+          signature: `sim_${Math.random().toString(36).substring(2, 15)}`
         }
       ];
 
-      for (const transaction of transactions) {
-        await storage.createTransaction(transaction);
-      }
+      // Create all simulation transactions
+      const createdTransactions = await Promise.all(
+        transactions.map(tx => storage.createTransaction(tx))
+      );
 
-      // Update token creation with mock addresses and completed status
-      const mockMintAddress = generateMockAddress();
-      const mockAccountAddress = generateMockAddress();
+      // Update token creation status and add mock addresses
+      const mockMintAddress = `mint_${Math.random().toString(36).substring(2, 15)}`;
+      const mockAccountAddress = `acc_${Math.random().toString(36).substring(2, 15)}`;
       
-      await storage.updateTokenCreation(id, {
+      const updatedTokenCreation = await storage.updateTokenCreation(id, {
         status: 'completed',
         mintAddress: mockMintAddress,
         accountAddress: mockAccountAddress,
@@ -218,37 +285,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({
         success: true,
-        message: 'Token creation simulated successfully',
-        mintAddress: mockMintAddress,
-        accountAddress: mockAccountAddress
+        tokenCreation: updatedTokenCreation,
+        transactions: createdTransactions
       });
     } catch (error) {
       console.error('Error simulating token creation:', error);
       res.status(500).json({
-        error: 'Failed to simulate token creation'
+        error: 'Failed to simulate token creation',
+        message: error instanceof Error ? error.message : 'Unknown error'
       });
     }
   });
 
   const httpServer = createServer(app);
   return httpServer;
-}
-
-// Helper functions for mock data
-function generateMockSignature(): string {
-  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz123456789';
-  let result = '';
-  for (let i = 0; i < 88; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return result;
-}
-
-function generateMockAddress(): string {
-  const chars = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz123456789';
-  let result = '';
-  for (let i = 0; i < 44; i++) {
-    result += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return result;
 }
