@@ -24,18 +24,21 @@ export default function LivePriceTracker({ onPriceUpdate }: LivePriceTrackerProp
   const fetchPrice = async () => {
     setIsLoading(true);
     try {
-      // todo: remove mock functionality - replace with CoinGecko API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      const mockPrice = 145.32 + (Math.random() - 0.5) * 10;
+      const response = await fetch('/api/sol-price');
+      if (!response.ok) {
+        throw new Error(`API error: ${response.status}`);
+      }
+      const data = await response.json();
       const newPriceData = {
-        price: mockPrice,
-        change24h: 2.45 + (Math.random() - 0.5) * 5,
-        lastUpdated: new Date()
+        price: data.price,
+        change24h: data.change24h,
+        lastUpdated: new Date(data.lastUpdated)
       };
       setPriceData(newPriceData);
-      onPriceUpdate?.(mockPrice);
+      onPriceUpdate?.(data.price);
     } catch (error) {
       console.error('Price fetch failed:', error);
+      // Keep existing price on error
     } finally {
       setIsLoading(false);
     }
