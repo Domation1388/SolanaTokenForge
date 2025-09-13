@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
@@ -128,15 +129,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // SOL price endpoint (using CoinGecko)
+  // SOL price endpoint with market data (using CoinGecko)
   app.get("/api/sol/price", async (req, res) => {
     try {
-      const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd');
+      const response = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true');
       const data = await response.json();
       
       res.json({
         success: true,
         price: data.solana.usd,
+        priceChange24h: data.solana.usd_24h_change || 0,
+        marketCap: data.solana.usd_market_cap || 0,
+        volume24h: data.solana.usd_24h_vol || 0,
         timestamp: new Date().toISOString(),
         source: "CoinGecko"
       });
@@ -148,6 +152,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     }
   });
+
+  // Serve uploaded assets
+  app.use('/attached_assets', express.static('attached_assets'));
 
   const httpServer = createServer(app);
 

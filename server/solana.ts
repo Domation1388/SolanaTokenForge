@@ -55,7 +55,7 @@ const FALLBACK_TOKEN_METADATA = {
   name: "Wrapped Solana",
   symbol: "SOLX", 
   description: "A wrapped Solana-style token with built-in transfer fees.",
-  image: "https://cryptologos.cc/logos/solana-sol-logo.png",
+  image: "/attached_assets/IMG_8459_1757722900591.jpeg",
   external_url: "https://solana.com",
   attributes: [
     { trait_type: "Category", value: "Utility Token" },
